@@ -24,7 +24,7 @@ html, body {
   position: fixed;
   inset: 0;
   /* ท้องฟ้าสำรอง (เห็นเมื่อแผนที่ยังไม่โหลด/ไม่รองรับ sky) */
-  background: var(--sky, #3f8fe8);
+  background: linear-gradient(to bottom, var(--sky, #3f8fe8) 0%, var(--sky, #3f8fe8) 15%, var(--horizon, #d8ecff) 55%, var(--horizon, #d8ecff) 100%);
 }
 
 /* แสงดวงอาทิตย์ */
@@ -62,12 +62,15 @@ html, body {
 .iconbtn {
   flex: 0 0 auto;
   order: 3;
-  width: 34px; height: 34px;
+  height: 34px;
+  padding: 0 9px;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 13px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: var(--text);
-  font-size: 17px;
   line-height: 1;
 }
 .iconbtn:active { transform: scale(0.94); }

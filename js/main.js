@@ -1,16 +1,16 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.6.1';
-import { Route } from './geo.js?v=0.6.1';
-import { TrainLayer } from './train/layer.js?v=0.6.1';
-import { TrainAnimationController } from './train/controllers.js?v=0.6.1';
-import { MODEL_SCALE } from './train/models.js?v=0.6.1';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.6.1';
-import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.6.1';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.6.1';
-import { setupBasemap, setBasemapMode } from './basemap.js?v=0.6.1';
+import { ROUTES } from './routes.js?v=0.6.2';
+import { Route } from './geo.js?v=0.6.2';
+import { TrainLayer } from './train/layer.js?v=0.6.2';
+import { TrainAnimationController } from './train/controllers.js?v=0.6.2';
+import { MODEL_SCALE } from './train/models.js?v=0.6.2';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.6.2';
+import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.6.2';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.6.2';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.6.2';
 
-export const VERSION = '0.6.1';
+export const VERSION = '0.6.2';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {} }, style: {}, querySelector: () => ({}) };
 const $ = (id) => document.getElementById(id) || noop;
@@ -66,6 +66,7 @@ map.on('style.load', () => {
   // ภาพดาวเทียม + ภูมิประเทศ 3 มิติ (และซ่อนตึก 3D ที่อาจบังรถไฟ)
   setupBasemap(map);
   setBasemapMode(map, basemap);
+  terrain = new AdaptiveTerrain(map, route, { onChange: () => trainLayer.profile.clear() });
 
   // ความกว้างเส้นเป็น "เมตรจริง" เมื่อซูมใกล้ (คูณขนาดโมเดลที่ขยายไว้)
   const meters = (m) => ['interpolate', ['exponential', 2], ['zoom'], 8, 1.5, 14, Math.max(1.5, m * 0.108), 20, m * 6.9];
@@ -133,13 +134,13 @@ map.on('style.load', () => {
 });
 
 // ---------- แบบแผนที่: ดาวเทียม (ค่าเริ่มต้น) / แผนที่ ----------
-let basemap = params.get('view') === 'map' ? 'map' : 'satellite';
-try { basemap = params.get('view') || localStorage.getItem('railverse.view') || basemap; } catch { /* โหมดส่วนตัว */ }
-if (basemap !== 'map') basemap = 'satellite';
+let basemap = 'hybrid';
+try { basemap = params.get('view') || localStorage.getItem('railverse.view2') || basemap; } catch { /* โหมดส่วนตัว */ }
+if (!BASEMAP_MODES[basemap]) basemap = 'hybrid';
 function toggleBasemap() {
-  basemap = basemap === 'satellite' ? 'map' : 'satellite';
+  basemap = BASEMAP_ORDER[(BASEMAP_ORDER.indexOf(basemap) + 1) % BASEMAP_ORDER.length];
   setBasemapMode(map, basemap);
-  try { localStorage.setItem('railverse.view', basemap); } catch { /* โหมดส่วนตัว */ }
+  try { localStorage.setItem('railverse.view2', basemap); } catch { /* โหมดส่วนตัว */ }
   updateStatus();
 }
 
@@ -153,13 +154,14 @@ function updateSky() {
   sun = { ...pos, pal };
   if (map.setSky) {
     map.setSky({
-      'sky-color': pal.sky,
-      'horizon-color': pal.horizon,
+      // ท้องฟ้าวาดด้วย CSS ด้านหลังแผนที่ (ไล่สีทั้งจอ ไม่มีรอยต่อ) — แผนที่ทำแค่หมอกที่ขอบฟ้า
+      'sky-color': 'rgba(0,0,0,0)',
+      'horizon-color': 'rgba(0,0,0,0)',
       'fog-color': pal.horizon,
-      'sky-horizon-blend': 0.7,
-      'horizon-fog-blend': 0.6,
+      'sky-horizon-blend': 0,
+      'horizon-fog-blend': 1,
       'fog-ground-blend': 0.8, // หมอกเฉพาะที่ไกลๆ
-      'atmosphere-blend': 0.8,
+      'atmosphere-blend': 0,
     });
   }
   if (map.getLayer('night-tint')) map.setPaintProperty('night-tint', 'fill-opacity', pal.night * 0.55);
@@ -209,6 +211,8 @@ function setMode(mode) {
 let last = performance.now();
 let hudTimer = 0;
 let skyTimer = 0;
+let terrainTimer = 0;
+let terrain = null;
 let rafId = null;
 
 function tick(now) {
@@ -252,6 +256,11 @@ function tick(now) {
   camera.update(focus, (head.bearing + (state.dir < 0 ? 180 : 0)) % 360, dt);
   map.triggerRepaint();
   updateSunGlow();
+  terrainTimer += dt;
+  if (terrain && terrainTimer > 1.5) {
+    terrainTimer = 0;
+    terrain.update(state.distance);
+  }
   skyTimer += dt;
   if (skyTimer > 10 && map.isStyleLoaded()) {
     skyTimer = 0;
@@ -335,8 +344,7 @@ function updateStatus() {
   for (const id of ['btnPause', 'btnSpeed', 'btnDir']) $(id).classList.toggle('hidden', live);
   $('btnPause').textContent = sim.paused ? '▶️ เล่น' : '⏸ หยุด';
   $('btnSpeed').textContent = `⏩ x${sim.multiplier}`;
-  $('btnView').textContent = basemap === 'satellite' ? '🗺' : '🛰';
-  $('btnView').title = basemap === 'satellite' ? 'เปลี่ยนเป็นแผนที่' : 'เปลี่ยนเป็นภาพดาวเทียม';
+  $('btnView').textContent = `${BASEMAP_MODES[basemap].icon} ${BASEMAP_MODES[basemap].label}`;
   const cm = CAMERA_MODES[camera.mode];
   $('btnCam').textContent = `${cm.icon} ${cm.label}`;
   $('btnCam').classList.toggle('on', camera.mode === 'free');
