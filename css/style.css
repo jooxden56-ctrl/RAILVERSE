@@ -471,5 +471,8 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.35); backg
 }
 .install-btn:disabled { opacity: 0.7; }
 /* เปิดจากไอคอนบนหน้าจอโฮม: ไม่มีแถบ Safari ด้านล่าง เลยขยับลงได้อีกนิด */
+html.standalone { --safe-bottom: calc(env(safe-area-inset-bottom, 0px) - var(--vfix, 0px)); }
 html.standalone .toolbar { bottom: calc(var(--safe-bottom) + 4px); }
 html.standalone .sheet { bottom: calc(var(--safe-bottom) + 78px); }
+html.standalone #map, html.standalone .scrim, html.standalone .loading { bottom: calc(-1 * var(--vfix, 0px)); }
+html.standalone body { min-height: calc(100% + var(--vfix, 0px)); }

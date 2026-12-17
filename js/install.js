@@ -55,6 +55,7 @@ export function initInstall({ onChange } = {}) {
   registerServiceWorker();
   if (isStandalone()) {
     document.documentElement.classList.add('standalone');
+    fixStandaloneViewport();
     return;
   }
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -74,4 +75,19 @@ export function initInstall({ onChange } = {}) {
     if (deferredPrompt) showBanner('ติดตั้ง <b>RAILVERSE</b> เป็นแอป เปิดเต็มจอ ใช้ได้แม้สัญญาณหาย', { onAction: () => install().then(() => hideBanner(false)) });
     else if (isIOS()) showBanner(IOS_STEPS);
   }, 12000);
+}
+
+// iOS (แอปจากหน้าจอโฮม + status bar แบบโปร่ง): หน้าจอที่ใช้ได้สั้นกว่าจอจริงเท่าความสูง status bar
+// ทำให้มีแถบว่างด้านล่าง → วัดส่วนที่หายไปแล้วยืดแผนที่ลงไปให้เต็ม และเลื่อนปุ่มลงตาม
+function fixStandaloneViewport() {
+  const root = document.documentElement;
+  const apply = () => {
+    const sw = screen.width, sh = screen.height;
+    const full = innerWidth > innerHeight ? Math.max(sw, sh) : Math.min(sw, sh) === sw ? sh : sw;
+    const gap = Math.round(full - innerHeight);
+    root.style.setProperty('--vfix', `${gap > 0 && gap < 120 ? gap : 0}px`);
+  };
+  apply();
+  addEventListener('resize', apply);
+  addEventListener('orientationchange', () => setTimeout(apply, 300));
 }
