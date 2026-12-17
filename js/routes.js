@@ -6,6 +6,7 @@
 
 import { NORTHERN_TRACK } from './data/northern.js?v=0.14.0';
 import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.14.0';
+import { SOUTHERN_TRACK } from './data/southern.js?v=0.14.0';
 
 export const ROUTES = [
   {
@@ -89,6 +90,7 @@ export const ROUTES = [
     color: '#3ddc97',
     cruiseKmh: 90,
     terrainZones: [],
+    track: SOUTHERN_TRACK,
     points: [
       { c: [100.5400, 13.8040], th: 'กรุงเทพอภิวัฒน์', en: 'Krung Thep Aphiwat' },
       { c: [100.5120, 13.8140] },
