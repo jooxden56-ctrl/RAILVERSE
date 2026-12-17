@@ -11,7 +11,7 @@ const COLORS = {
   loco: 0x1f4e8c, // น้ำเงิน
   locoAccent: 0xf5b400,
   window: 0x1b2433,
-  roof: 0x9aa3ad,
+  roof: 0xd9dde2,
   under: 0x2a2a2a,
 };
 
@@ -79,8 +79,11 @@ function makeLoco(length = 16) {
   return g;
 }
 
+// ขยายโมเดลให้ใหญ่กว่าของจริง เพื่อให้มองเห็นชัดบนแผนที่ (แบบเกม)
+export const MODEL_SCALE = 3;
+
 export class TrainLayer {
-  constructor(route, { coaches = 6 } = {}) {
+  constructor(route, { coaches = 4 } = {}) {
     this.id = 'train-3d';
     this.type = 'custom';
     this.renderingMode = '3d';
@@ -92,9 +95,10 @@ export class TrainLayer {
     let offset = 0;
     const lengths = [16, ...Array(coaches).fill(20)];
     for (const len of lengths) {
-      this.layout.push({ len, center: offset + len / 2 });
+      this.layout.push({ len, center: (offset + len / 2) * MODEL_SCALE });
       offset += len + 1;
     }
+    offset *= MODEL_SCALE;
     this.trainLength = offset;
   }
 
@@ -115,6 +119,7 @@ export class TrainLayer {
 
     this.cars = this.layout.map((c, i) => {
       const car = i === 0 ? makeLoco(c.len) : makeCoach(c.len);
+      car.scale.setScalar(MODEL_SCALE);
       this.scene.add(car);
       return car;
     });

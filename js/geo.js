@@ -22,7 +22,7 @@ export function bearing(a, b) {
 }
 
 // ทำให้มุมหักของเส้นโค้งมนขึ้น (Chaikin) เพื่อให้รถไฟเลี้ยวนุ่มนวล
-function chaikin(coords, iterations = 3) {
+function chaikin(coords, iterations = 5) {
   let pts = coords;
   for (let k = 0; k < iterations; k++) {
     const out = [pts[0]];

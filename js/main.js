@@ -1,6 +1,6 @@
 import { ROUTES } from './routes.js';
 import { Route } from './geo.js';
-import { TrainLayer } from './train.js';
+import { TrainLayer, MODEL_SCALE } from './train.js';
 
 const maplibregl = window.maplibregl;
 const $ = (id) => document.getElementById(id);
@@ -12,11 +12,13 @@ const MAP_STYLES = [
   'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
 ];
 const SIM_SPEEDS = [1, 10, 60, 300];
+// pad = ดันจุดโฟกัส (ตัวรถ) ลงไปทางล่างจอ เป็นสัดส่วนของความสูงจอ
 const CAMERAS = {
-  chase: { label: 'ตามหลัง', zoom: 17.6, pitch: 72, ahead: 45 },
-  high: { label: 'มุมสูง', zoom: 15.2, pitch: 55, ahead: 250 },
-  top: { label: 'มองจากบน', zoom: 13, pitch: 0, ahead: 0 },
+  chase: { label: 'ตามหลัง', zoom: 16.9, pitch: 68, pad: 0.32 },
+  high: { label: 'มุมสูง', zoom: 15, pitch: 50, pad: 0.15 },
+  top: { label: 'บนฟ้า', zoom: 13, pitch: 0, pad: 0 },
 };
+const ZOOM_MIN = 9, ZOOM_MAX = 19.5, PITCH_MAX = 80;
 const CAMERA_ORDER = ['chase', 'high', 'top'];
 const ACCEL = 0.45; // ความเร่ง/หน่วง (ม./วินาที²)
 const DWELL_S = 40; // เวลาจอดที่สถานี (วินาที เวลาจำลอง)
@@ -33,13 +35,20 @@ const state = {
   dwell: 0,
   atStation: null, // สถานีที่กำลังจอดอยู่ (โหมดจำลอง)
   camera: CAMERAS[params.get('cam')] ? params.get('cam') : 'chase',
-  follow: true,
+  free: false, // true = สำรวจแผนที่อิสระ (ไม่ติดตามรถ)
   camBearing: null,
+  view: null, // { zoom, pitch, yaw } ที่ผู้ใช้ปรับเองได้
+  pinching: false,
   gps: null, // { d, t, speed, off }
   watchId: null,
   wakeLock: null,
 };
 state.distance = Math.min(route.length, Math.max(0, state.distance));
+function resetView() {
+  const c = CAMERAS[state.camera];
+  state.view = { zoom: c.zoom, pitch: c.pitch, yaw: 0 };
+}
+resetView();
 
 // ---------- แผนที่ ----------
 let styleIndex = 0;
@@ -49,9 +58,14 @@ const map = new maplibregl.Map({
   center: [route.pointAt(state.distance).lng, route.pointAt(state.distance).lat],
   zoom: 15,
   pitch: 60,
-  maxPitch: 80,
+  maxPitch: PITCH_MAX,
   attributionControl: { compact: true },
   fadeDuration: 0,
+  // ตอนติดตามรถ เราควบคุมการลาก/ซูมเอง (หมุนรอบรถไฟ) จึงปิดของแผนที่ไว้ก่อน
+  dragPan: false,
+  dragRotate: false,
+  scrollZoom: false,
+  doubleClickZoom: false,
 });
 
 map.on('error', (e) => {
@@ -69,17 +83,35 @@ map.on('style.load', () => {
   map.addSource('route', { type: 'geojson', data: route.toGeoJSON() });
   map.addSource('stations', { type: 'geojson', data: route.stationsGeoJSON() });
 
+  // แผนที่ 3D ตึกสูงจะบังรถไฟ (รางตอนนี้ยังเป็นเส้นประมาณ อาจตัดผ่านตึก) จึงปิดตึก 3D ไว้
+  for (const layer of map.getStyle().layers) {
+    if (layer.type === 'fill-extrusion') map.setLayoutProperty(layer.id, 'visibility', 'none');
+  }
+
+  // ความกว้างเส้นเป็น "เมตรจริง" เมื่อซูมใกล้ (คูณขนาดโมเดลที่ขยายไว้)
+  const meters = (m) => ['interpolate', ['exponential', 2], ['zoom'], 8, 1.5, 14, Math.max(1.5, m * 0.108), 20, m * 6.9];
+  const gauge = 0.75 * MODEL_SCALE; // ครึ่งหนึ่งของความกว้างราง
   map.addLayer({
     id: 'route-bed',
     type: 'line',
     source: 'route',
     layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: {
-      'line-color': '#6b6257',
-      'line-width': ['interpolate', ['exponential', 2], ['zoom'], 10, 3, 16, 10, 20, 80],
-      'line-opacity': 0.9,
-    },
+    paint: { 'line-color': '#8a8073', 'line-width': meters(3.6 * MODEL_SCALE), 'line-opacity': 0.85 },
   });
+  for (const side of [-1, 1]) {
+    map.addLayer({
+      id: `rail-${side}`,
+      type: 'line',
+      source: 'route',
+      minzoom: 14,
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': '#4a4a4a',
+        'line-width': ['interpolate', ['exponential', 2], ['zoom'], 14, 0.5, 20, 0.18 * MODEL_SCALE * 6.9],
+        'line-offset': ['interpolate', ['exponential', 2], ['zoom'], 14, side * gauge * 0.108, 20, side * gauge * 6.9],
+      },
+    });
+  }
   map.addLayer({
     id: 'route-line',
     type: 'line',
@@ -87,7 +119,8 @@ map.on('style.load', () => {
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: {
       'line-color': route.def.color,
-      'line-width': ['interpolate', ['exponential', 2], ['zoom'], 10, 1.5, 16, 3, 20, 10],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2, 14, 3.5],
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 1, 15.5, 0],
     },
   });
   map.addLayer({
@@ -121,17 +154,65 @@ map.on('style.load', () => {
   setTimeout(() => $('loading').classList.add('done'), 300);
 });
 
-// ถ้าผู้ใช้ลากแผนที่เอง ให้หยุดติดตามรถไฟชั่วคราว
-for (const ev of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) {
-  map.on(ev, (e) => {
-    if (e.originalEvent) setFollow(false);
-  });
+// ---------- การควบคุมกล้องด้วยนิ้ว ----------
+// ตอนติดตามรถ: ลาก 1 นิ้ว = หมุนกล้องรอบรถ/ก้มเงย, จีบ 2 นิ้ว = ซูม/หมุน/เอียง (ของแผนที่เอง)
+// โหมดอิสระ: ลากแผนที่ไปดูที่อื่นได้เหมือนแผนที่ทั่วไป
+const pointers = new Map();
+const surface = map.getCanvasContainer();
+
+function syncViewFromMap() {
+  // หลังจีบนิ้วเสร็จ อ่านค่าซูม/มุมจากแผนที่มาเก็บไว้ เพื่อให้กล้องติดตามต่อจากมุมนั้น
+  state.view.zoom = map.getZoom();
+  state.view.pitch = map.getPitch();
+  state.view.yaw = map.getBearing() - (state.camBearing ?? map.getBearing());
 }
 
-function setFollow(on) {
-  state.follow = on;
-  $('btnFollow').classList.toggle('hidden', on);
-  if (on) state.camBearing = null;
+surface.addEventListener('pointerdown', (e) => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size >= 2) state.pinching = true;
+});
+surface.addEventListener('pointermove', (e) => {
+  const prev = pointers.get(e.pointerId);
+  if (!prev) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (state.free || state.pinching || pointers.size !== 1) return;
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  state.view.yaw -= dx * 0.3;
+  state.view.pitch = Math.max(0, Math.min(PITCH_MAX, state.view.pitch + dy * 0.25));
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (state.pinching && pointers.size === 0) {
+    // รอให้แผนที่หยุดขยับจากแรงเหวี่ยงก่อน แล้วค่อยกลับมาติดตาม
+    setTimeout(() => {
+      if (pointers.size === 0 && state.pinching) {
+        syncViewFromMap();
+        state.pinching = false;
+      }
+    }, 250);
+  }
+}
+surface.addEventListener('pointerup', endPointer);
+surface.addEventListener('pointercancel', endPointer);
+surface.addEventListener('pointerleave', endPointer);
+surface.addEventListener(
+  'wheel',
+  (e) => {
+    if (state.free) return;
+    e.preventDefault();
+    state.view.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, state.view.zoom - e.deltaY * 0.003));
+  },
+  { passive: false },
+);
+
+function setFree(on) {
+  state.free = on;
+  for (const h of ['dragPan', 'dragRotate', 'scrollZoom', 'doubleClickZoom']) {
+    if (on) map[h].enable(); else map[h].disable();
+  }
+  $('btnFree').textContent = on ? '🎯 ติดตามรถ' : '🗺 อิสระ';
+  $('btnFree').classList.toggle('on', on);
+  if (!on) syncViewFromMap();
 }
 
 // ---------- โหมดจำลอง ----------
@@ -267,17 +348,19 @@ function angleLerp(a, b, k) {
 }
 
 function updateCamera(dt) {
-  if (!state.follow) return;
-  const cam = CAMERAS[state.camera];
+  // จุดกึ่งกลางของขบวน (ไม่ใช่หัวรถ) เพื่อให้เห็นทั้งขบวน
+  const mid = route.pointAt(state.distance - state.dir * trainLayer.trainLength * 0.25);
   const head = route.pointAt(state.distance);
   const heading = (head.bearing + (state.dir < 0 ? 180 : 0)) % 360;
   state.camBearing = state.camBearing == null ? heading : angleLerp(state.camBearing, heading, 1 - Math.exp(-dt * 2));
-  const look = route.pointAt(state.distance + state.dir * cam.ahead);
+  if (state.free || state.pinching) return;
+  const h = map.getContainer().clientHeight;
   map.jumpTo({
-    center: [look.lng, look.lat],
-    zoom: cam.zoom,
-    pitch: cam.pitch,
-    bearing: state.camBearing,
+    center: [mid.lng, mid.lat],
+    zoom: state.view.zoom,
+    pitch: state.view.pitch,
+    bearing: state.camBearing + state.view.yaw,
+    padding: { top: h * CAMERAS[state.camera].pad, bottom: 0, left: 0, right: 0 },
   });
 }
 
@@ -316,14 +399,14 @@ function updateHud() {
   $('toName').textContent = to.th;
   $('progressText').textContent = `${Math.round(progress * 100)}%`;
   $('progressFill').style.width = `${(progress * 100).toFixed(1)}%`;
-  $('routeName').textContent = `สายเหนือ ${from.th} → ${to.th}`;
+  $('routeName').textContent = `${from.th} → ${to.th}`;
 }
 
 function updateModeUi() {
   const live = state.mode === 'gps';
   $('status').classList.toggle('live', live);
   $('status').querySelector('span').textContent = live ? 'GPS สด' : 'โหมดจำลอง';
-  $('btnMode').textContent = live ? '🎮 กลับโหมดจำลอง' : '📍 ใช้ GPS จริง';
+  $('btnMode').textContent = live ? '🎮 จำลอง' : '📍 GPS';
   $('btnMode').classList.toggle('on', live);
   $('btnSpeed').classList.toggle('hidden', live);
   $('btnDir').classList.toggle('hidden', live);
@@ -334,9 +417,11 @@ $('btnMode').onclick = () => (state.mode === 'gps' ? stopGps() : startGps());
 $('btnCam').onclick = () => {
   const i = (CAMERA_ORDER.indexOf(state.camera) + 1) % CAMERA_ORDER.length;
   state.camera = CAMERA_ORDER[i];
-  $('btnCam').textContent = `🎥 มุมกล้อง: ${CAMERAS[state.camera].label}`;
-  setFollow(true);
+  $('btnCam').textContent = `🎥 ${CAMERAS[state.camera].label}`;
+  if (state.free) setFree(false);
+  resetView();
 };
+setTimeout(() => $('hint').classList.add('fade'), 6000);
 $('btnSpeed').onclick = () => {
   state.simIndex = (state.simIndex + 1) % SIM_SPEEDS.length;
   $('btnSpeed').textContent = `⏩ x${SIM_SPEEDS[state.simIndex]}`;
@@ -347,9 +432,9 @@ $('btnDir').onclick = () => {
   state.atStation = null;
   state.speed = 0;
 };
-$('btnFollow').onclick = () => setFollow(true);
+$('btnFree').onclick = () => setFree(!state.free);
 
-$('btnCam').textContent = `🎥 มุมกล้อง: ${CAMERAS[state.camera].label}`;
+$('btnCam').textContent = `🎥 ${CAMERAS[state.camera].label}`;
 $('btnSpeed').textContent = `⏩ x${SIM_SPEEDS[state.simIndex]}`;
 updateModeUi();
 if (params.get('mode') === 'gps') startGps();

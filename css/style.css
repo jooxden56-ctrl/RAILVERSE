@@ -49,8 +49,8 @@ html, body {
   position: fixed;
   left: 10px;
   right: 10px;
-  bottom: calc(var(--safe-bottom) + 64px);
-  padding: 12px 14px;
+  bottom: calc(var(--safe-bottom) + 58px);
+  padding: 9px 12px;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -61,12 +61,12 @@ html, body {
 .stat { flex: 1; min-width: 0; }
 .stat.big { flex: 0 0 auto; }
 .label { font-size: 11px; color: var(--muted); }
-.value { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat.big .value { font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.value { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat.big .value { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
 .value small { font-size: 12px; font-weight: 500; color: var(--muted); }
 .sub { font-size: 12px; color: var(--muted); }
 
-.progress { margin-top: 10px; }
+.progress { margin-top: 7px; }
 .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #ffd166); }
 .ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
@@ -78,23 +78,24 @@ html, body {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(var(--safe-bottom) + 12px);
+  bottom: calc(var(--safe-bottom) + 10px);
   display: flex;
-  gap: 8px;
+  gap: 6px;
   padding: 0 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.controls::-webkit-scrollbar { display: none; }
 .pill {
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--text);
-  padding: 10px 14px;
-  border-radius: 999px;
+  padding: 10px 4px;
+  border-radius: 12px;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
@@ -125,7 +126,24 @@ html, body {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .maplibregl-ctrl-attrib { font-size: 10px; }
-.maplibregl-ctrl-bottom-right { bottom: calc(var(--safe-bottom) + 200px); }
+.maplibregl-ctrl-bottom-right { bottom: calc(var(--safe-bottom) + 160px); }
+
+.hint {
+  position: fixed;
+  top: calc(var(--safe-top) + 70px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.8s;
+}
+.hint.fade { opacity: 0; }
+#map canvas { touch-action: none; }
 
 @media (min-width: 720px) {
   .hud { left: auto; width: 380px; }
