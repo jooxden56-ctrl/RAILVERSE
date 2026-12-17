@@ -1,197 +1,259 @@
+/* RAILVERSE — UI สไตล์ Liquid Glass (iOS 26/27)
+   กระจกลอยแยกชั้นเหนือแผนที่, มุมโค้งต่อเนื่อง, ไฮไลต์ขอบด้านบน, เงานุ่ม, ปุ่มยุบตัวแบบสปริงเมื่อแตะ
+   --tint (0–1) ปรับจากแถบ "Liquid Glass" ในหน้าตั้งค่า: 0 = ใส, 1 = ทึบ */
+
 :root {
-  --bg: rgba(11, 16, 32, 0.78);
-  --line: rgba(255, 255, 255, 0.12);
-  --text: #f4f6fb;
-  --muted: #9aa4bf;
-  --accent: #ff8a3d;
-  --ok: #3ddc97;
+  --tint: 0.55;
+  --text: #ffffff;
+  --text-2: rgba(255, 255, 255, 0.72);
+  --text-3: rgba(255, 255, 255, 0.5);
+  --accent: #ff9f43;
+  --ok: #34c759;
+  --warn: #ffcc00;
+  --bad: #ff453a;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --spring: cubic-bezier(0.32, 1.4, 0.5, 1);
+  --ease: cubic-bezier(0.25, 1, 0.3, 1);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans Thai", "Sarabun", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
-html, body {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: #0b1020;
-  color: var(--text);
-  font-family: "Noto Sans Thai", "Sarabun", system-ui, -apple-system, "Segoe UI", sans-serif;
-}
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.hidden { display: none !important; }
 
 #map {
   position: fixed;
   inset: 0;
-  /* ท้องฟ้าสำรอง (เห็นเมื่อแผนที่ยังไม่โหลด/ไม่รองรับ sky) */
   background: linear-gradient(to bottom, var(--sky, #3f8fe8) 0%, var(--sky, #3f8fe8) 15%, var(--horizon, #d8ecff) 55%, var(--horizon, #d8ecff) 100%);
 }
+#map canvas { touch-action: none; }
 
 /* แสงดวงอาทิตย์ */
 #sun {
-  position: fixed;
-  left: -110px;
-  top: -110px;
-  width: 220px;
-  height: 220px;
-  pointer-events: none;
-  opacity: 0;
-  mix-blend-mode: screen;
+  position: fixed; left: -110px; top: -110px; width: 220px; height: 220px;
+  pointer-events: none; opacity: 0; mix-blend-mode: screen; will-change: transform; transition: opacity 0.6s;
   background: radial-gradient(circle, #fffdf6 0 9%, var(--sun, #ffe9c4) 13%, rgba(255, 220, 160, 0.35) 30%, rgba(255, 200, 140, 0) 70%);
-  will-change: transform;
-  transition: opacity 0.6s;
 }
 
-.topbar {
+/* ---------- วัสดุ Liquid Glass ---------- */
+.glass {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, calc(0.16 - var(--tint) * 0.08)), rgba(255, 255, 255, 0.02) 60%),
+    rgba(28, 32, 44, calc(0.14 + var(--tint) * 0.62));
+  -webkit-backdrop-filter: blur(calc(10px + var(--tint) * 16px)) saturate(185%) brightness(calc(1.05 - var(--tint) * 0.12));
+  backdrop-filter: blur(calc(10px + var(--tint) * 16px)) saturate(185%) brightness(calc(1.05 - var(--tint) * 0.12));
+  border: 0.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 30px rgba(0, 0, 0, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, calc(0.45 - var(--tint) * 0.35));
+}
+/* ประกายสะท้อนแสงบนกระจก */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(120% 60% at 20% -10%, rgba(255, 255, 255, 0.22), transparent 55%);
+  mix-blend-mode: soft-light;
+}
+.capsule { border-radius: 999px; }
+.round { border-radius: 50%; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; }
+.round.small { width: 32px; height: 32px; }
+
+.ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.round.small .ico { width: 15px; height: 15px; }
+
+/* แตะแล้วยุบตัวแบบสปริง */
+button { transition: transform 0.35s var(--spring), background-color 0.25s; }
+button:active { transform: scale(0.9); }
+
+/* ---------- ด้านบน ---------- */
+.top {
   position: fixed;
-  top: calc(var(--safe-top) + 10px);
-  left: 10px;
-  right: 10px;
+  top: calc(var(--safe-top) + 8px);
+  left: 12px;
+  right: 12px;
   display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
 }
-.brand { font-weight: 800; letter-spacing: 1px; font-size: 15px; flex: 0 0 auto; }
-.brand span { color: var(--accent); }
-.iconbtn {
-  flex: 0 0 auto;
-  order: 3;
-  height: 34px;
-  padding: 0 9px;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 13px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
-  line-height: 1;
-}
-.iconbtn:active { transform: scale(0.94); }
-.chips { flex: 1; display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-.chip {
-  display: flex; align-items: center; gap: 5px;
-  padding: 3px 8px; border-radius: 999px;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
-  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--muted);
-}
-.chip i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+.top > * { pointer-events: auto; }
+.status-pill { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px 0 18px; min-width: 0; }
+.brand { font-weight: 800; font-size: 15px; letter-spacing: 0.6px; white-space: nowrap; }
+.brand b { color: var(--accent); font-weight: 800; }
+.sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.25); flex: 0 0 auto; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.3px; white-space: nowrap; color: var(--text-2); }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; flex: 0 0 auto; }
 .chip.sim { color: var(--accent); }
 .chip.ok { color: var(--ok); }
-.chip.ok i { animation: pulse 1.4s infinite; }
-.chip.warn { color: #ffd166; }
-.chip.bad { color: #ff6b6b; }
-.src { font-style: normal; }
-.src.osm { color: var(--ok); }
-.src.estimated, .src.demo { color: #ffd166; }
-@keyframes pulse { 50% { opacity: 0.3; } }
+.chip.ok i { animation: pulse 1.6s infinite; }
+.chip.warn { color: var(--warn); }
+.chip.bad { color: var(--bad); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (max-width: 380px) { .chip span { font-size: 10px; } .brand { font-size: 13px; } }
 
-.hud {
+.hint {
+  position: fixed;
+  top: calc(var(--safe-top) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.8s, transform 0.8s var(--ease);
+}
+.hint.fade { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+
+/* ---------- การ์ดการเดินทาง ---------- */
+.sheet {
   position: fixed;
   left: 10px;
   right: 10px;
-  bottom: calc(var(--safe-bottom) + 58px);
-  padding: 9px 12px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  bottom: calc(var(--safe-bottom) + 84px);
+  border-radius: 30px;
+  padding: 8px 18px 14px;
 }
-.hud-row { display: flex; gap: 14px; align-items: flex-end; }
-.stat { flex: 1; min-width: 0; }
-.stat.big { flex: 0 0 auto; }
-.label { font-size: 11px; color: var(--muted); }
-.value { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat.big .value { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
-.value small { font-size: 12px; font-weight: 500; color: var(--muted); }
-.sub { font-size: 12px; color: var(--muted); }
+.grabber {
+  position: relative;
+  display: block;
+  margin: 0 auto 6px;
+  width: 38px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.4);
+}
+.grabber::before { content: ""; position: absolute; left: -40px; right: -40px; top: -14px; height: 34px; } /* พื้นที่แตะใหญ่ขึ้น */
+.trip { display: flex; align-items: flex-end; gap: 16px; }
+.speed { flex: 0 0 auto; }
+.speed .num { font-size: 44px; font-weight: 700; line-height: 0.95; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; }
+.speed .unit { font-size: 11px; color: var(--text-3); margin-top: 3px; }
+.next { flex: 1; min-width: 0; padding-bottom: 2px; }
+.label { font-size: 12px; color: var(--text-3); }
+.station { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: 13px; color: var(--text-2); }
 
-.progress { margin-top: 7px; }
-.bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-.fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #ffd166); }
-.ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.progress { margin-top: 12px; }
+.bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.fill { height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #ff9f43, #ffd166); box-shadow: 0 0 10px rgba(255, 170, 70, 0.6); transition: width 0.3s linear; }
+.ends { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-3); margin-top: 6px; }
+.ends b { color: var(--text-2); font-weight: 600; }
+.src { font-style: normal; }
+.src.osm { color: var(--ok); }
+.src.estimated, .src.demo { color: var(--warn); }
+.warn { margin-top: 10px; font-size: 12px; color: var(--warn); line-height: 1.4; }
 
-.warn { margin-top: 8px; font-size: 12px; color: #ffd166; }
-.hidden { display: none !important; }
+/* รายชื่อสถานี (แสดงเมื่อขยายการ์ด) */
+.timeline { list-style: none; margin: 0; padding: 0; max-height: 0; overflow: hidden; transition: max-height 0.5s var(--ease), margin 0.5s var(--ease); }
+.sheet.open .timeline { max-height: 42vh; overflow-y: auto; margin-top: 12px; -webkit-overflow-scrolling: touch; }
+.timeline li { display: flex; align-items: center; gap: 12px; padding: 7px 2px; position: relative; font-size: 14px; }
+.timeline li::before { content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.18); }
+.timeline li:first-child::before { top: 50%; }
+.timeline li:last-child::before { bottom: 50%; }
+.timeline .dot { position: relative; z-index: 1; width: 16px; height: 16px; margin-left: 2px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.55); background: rgba(20, 24, 34, 0.9); flex: 0 0 auto; }
+.timeline .name { flex: 1; }
+.timeline .meta { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.timeline li.passed { color: var(--text-3); }
+.timeline li.passed .dot { background: rgba(255, 255, 255, 0.45); border-color: transparent; }
+.timeline li.next .dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.timeline li.next .name { font-weight: 700; }
 
-.controls {
+/* ---------- แถบเครื่องมือลอย ---------- */
+.toolbar {
   position: fixed;
-  left: 0;
-  right: 0;
+  left: 10px;
+  right: 10px;
   bottom: calc(var(--safe-bottom) + 10px);
+  height: 64px;
+  border-radius: 32px;
   display: flex;
-  gap: 6px;
-  padding: 0 10px;
+  align-items: stretch;
+  padding: 5px;
+  gap: 2px;
 }
-.pill {
+.tool {
   flex: 1 1 0;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-  padding: 10px 4px;
-  border-radius: 12px;
-  font: inherit;
-  font-size: 12px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-.pill:active { transform: scale(0.96); }
-.pill.on { border-color: var(--ok); color: var(--ok); }
-
-.loading {
-  position: fixed;
-  inset: 0;
+  border: 0;
+  border-radius: 27px;
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  background: #0b1020;
-  font-size: 14px;
-  color: var(--muted);
-  transition: opacity 0.4s;
+  gap: 3px;
 }
+.tool .lbl { font-size: 10.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tool.on { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.tool.on .ico, .tool.on .lbl { color: var(--accent); }
+.tool.live { background: rgba(52, 199, 89, 0.18); }
+.tool.live .ico, .tool.live .lbl { color: var(--ok); }
+
+/* ---------- แผ่นตั้งค่า ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.25); opacity: 0; pointer-events: none; transition: opacity 0.35s; }
+.scrim.show { opacity: 1; pointer-events: auto; }
+.settings {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--safe-bottom) + 10px);
+  border-radius: 34px;
+  padding: 18px 18px 20px;
+  transform: translateY(calc(100% + 40px));
+  transition: transform 0.55s var(--ease);
+}
+.settings.show { transform: none; }
+.settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.settings h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+.group { margin-top: 14px; }
+.glabel { font-size: 13px; color: var(--text-2); margin: 0 4px 8px; display: flex; justify-content: space-between; }
+.gval { color: var(--text-3); }
+.segmented { display: flex; padding: 3px; border-radius: 14px; background: rgba(0, 0, 0, 0.25); gap: 2px; }
+.segmented button { flex: 1; border: 0; padding: 8px 4px; border-radius: 11px; background: transparent; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.segmented button.sel { background: rgba(255, 255, 255, 0.22); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+input[type="range"] { width: 100%; -webkit-appearance: none; appearance: none; height: 28px; background: transparent; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.6)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: rgba(255, 255, 255, 0.95); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); }
+.slider-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin: 2px 4px 0; }
+
+/* ---------- โหลด ---------- */
+.loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0b1020; font-size: 14px; color: var(--text-2); transition: opacity 0.5s; }
 .loading.done { opacity: 0; pointer-events: none; }
-.spinner {
-  width: 36px; height: 36px;
-  border: 3px solid rgba(255, 255, 255, 0.15);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
+.spinner { width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* ปุ่มเครดิตแผนที่: ไว้ด้านบนขวาใต้ปุ่มตั้งค่า ไม่ทับการ์ด */
+.maplibregl-ctrl-bottom-right { top: calc(var(--safe-top) + 62px); bottom: auto; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
-.maplibregl-ctrl-bottom-right { bottom: calc(var(--safe-bottom) + 160px); }
 
-.hint {
-  position: fixed;
-  top: calc(var(--safe-top) + 70px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--bg);
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-  pointer-events: none;
-  transition: opacity 0.8s;
+/* ---------- การเข้าถึง: ทำตามการตั้งค่าของระบบ ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: rgba(28, 32, 44, 0.95); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-.hint.fade { opacity: 0; }
-#map canvas { touch-action: none; }
+@media (prefers-contrast: more) {
+  .glass { border-color: rgba(255, 255, 255, 0.6); }
+  :root { --text-2: rgba(255, 255, 255, 0.9); --text-3: rgba(255, 255, 255, 0.78); }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
 
+/* จอใหญ่ (iPad/แนวนอน) */
 @media (min-width: 720px) {
-  .hud { left: auto; width: 380px; }
+  .sheet { right: auto; width: 400px; }
+  .toolbar { left: 50%; right: auto; width: 440px; transform: translateX(-50%); }
+  .toolbar button:active { transform: scale(0.9); }
+  .settings { left: auto; right: 12px; width: 400px; }
 }

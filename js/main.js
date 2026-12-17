@@ -1,18 +1,18 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.7.0';
-import { Route } from './geo.js?v=0.7.0';
-import { TrainLayer } from './train/layer.js?v=0.7.0';
-import { TrainAnimationController } from './train/controllers.js?v=0.7.0';
-import { MODEL_SCALE } from './train/models.js?v=0.7.0';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.7.0';
-import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.7.0';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.7.0';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.7.0';
+import { ROUTES } from './routes.js?v=0.8.0';
+import { Route } from './geo.js?v=0.8.0';
+import { TrainLayer } from './train/layer.js?v=0.8.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.8.0';
+import { MODEL_SCALE } from './train/models.js?v=0.8.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.8.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.8.0';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.8.0';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.8.0';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 const maplibregl = window.maplibregl;
-const noop = { classList: { add() {}, remove() {}, toggle() {} }, style: {}, querySelector: () => ({}) };
+const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
 const params = new URLSearchParams(location.search);
 
@@ -372,15 +372,29 @@ function updateStatus() {
     if (gps.match !== MATCH.NONE) setChip('chipMatch', gps.match === MATCH.MATCHED ? 'ROUTE MATCHED' : 'ROUTE UNMATCHED', gps.match === MATCH.MATCHED ? 'ok' : 'bad');
   }
   showWarn(live ? gps.message : gps.message && !gps.active ? gps.message : '');
-  $('btnMode').textContent = live ? '🎮 จำลอง' : '📍 GPS';
-  $('btnMode').classList.toggle('on', live);
+  setTool('btnMode', live ? 'i-sim' : 'i-loc', live ? 'จำลอง' : 'GPS');
+  $('btnMode').classList.toggle('live', live);
   for (const id of ['btnPause', 'btnSpeed', 'btnDir']) $(id).classList.toggle('hidden', live);
-  $('btnPause').textContent = sim.paused ? '▶️ เล่น' : '⏸ หยุด';
-  $('btnSpeed').textContent = `⏩ x${sim.multiplier}`;
-  $('btnView').textContent = `${BASEMAP_MODES[basemap].icon} ${BASEMAP_MODES[basemap].label}`;
-  const cm = CAMERA_MODES[camera.mode];
-  $('btnCam').textContent = `${cm.icon} ${cm.label}`;
+  setTool('btnPause', sim.paused ? 'i-play' : 'i-pause', sim.paused ? 'เล่นต่อ' : 'หยุด');
+  $('btnPause').classList.toggle('on', sim.paused);
+  setTool('btnSpeed', null, `x${sim.multiplier}`);
+  setTool('btnCam', null, CAMERA_MODES[camera.mode].label);
   $('btnCam').classList.toggle('on', camera.mode === 'free');
+  selectSegment('segView', basemap);
+  selectSegment('segCam', camera.mode);
+  selectSegment('segQuality', quality.locked ? String(quality.level) : 'auto');
+}
+
+// ปุ่มแถบเครื่องมือ: เปลี่ยนไอคอน (SVG symbol) และคำอธิบาย
+function setTool(id, icon, label) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (icon) el.querySelector('use')?.setAttribute('href', `#${icon}`);
+  const l = el.querySelector('.lbl');
+  if (l) l.textContent = label;
+}
+function selectSegment(id, value) {
+  document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('sel', b.dataset.v === value));
 }
 
 function updateHud() {
@@ -405,6 +419,7 @@ function updateHud() {
   const src = route.sourceAt(state.distance);
   $('trackSrc').textContent = { osm: 'รางจริง OSM', estimated: 'ช่วงนี้เป็นเส้นประมาณ', demo: 'เส้นทางจำลอง' }[src];
   $('trackSrc').className = `src ${src}`;
+  renderTimeline();
 }
 
 // ---------- ปุ่ม ----------
@@ -422,7 +437,83 @@ $('btnSpeed').onclick = () => {
   updateStatus();
 };
 $('btnDir').onclick = () => sim.reverse();
-$('btnView').onclick = toggleBasemap;
+
+// ---------- แผ่นตั้งค่า ----------
+function openSettings(show) {
+  $('settings').classList.toggle('show', show);
+  $('scrim').classList.toggle('show', show);
+  $('settings').setAttribute?.('aria-hidden', show ? 'false' : 'true');
+}
+$('btnSettings').onclick = () => openSettings(true);
+$('btnSettingsClose').onclick = () => openSettings(false);
+$('scrim').onclick = () => openSettings(false);
+function onSegment(id, fn) {
+  document.querySelectorAll(`#${id} button`).forEach((b) => { b.onclick = () => { fn(b.dataset.v); updateStatus(); }; });
+}
+onSegment('segView', (v) => {
+  basemap = v;
+  setBasemapMode(map, basemap);
+  try { localStorage.setItem('railverse.view2', basemap); } catch { /* โหมดส่วนตัว */ }
+});
+onSegment('segCam', (v) => camera.setMode(v));
+onSegment('segQuality', (v) => {
+  quality.locked = v !== 'auto';
+  if (quality.locked) quality.level = +v;
+  quality.apply();
+});
+
+// แถบ Liquid Glass: ใส ↔ ทึบ (เหมือนใน Settings → Appearance ของ iOS 27)
+const glass = $('glassSlider');
+function applyGlass(v) {
+  document.documentElement.style.setProperty('--tint', (v / 100).toFixed(2));
+  $('glassVal').textContent = v < 30 ? 'ใส' : v > 75 ? 'ทึบ' : 'ค่าเริ่มต้น';
+}
+try { glass.value = localStorage.getItem('railverse.glass') ?? glass.value; } catch { /* โหมดส่วนตัว */ }
+applyGlass(+glass.value || 55);
+glass.oninput = () => {
+  applyGlass(+glass.value);
+  try { localStorage.setItem('railverse.glass', glass.value); } catch { /* โหมดส่วนตัว */ }
+};
+
+// ---------- การ์ดการเดินทาง: แตะที่ขีดด้านบนหรือชื่อสถานีเพื่อดูทุกสถานี ----------
+function toggleSheet() {
+  $('hud').classList.toggle('open');
+  timelineNext = null;
+  renderTimeline();
+}
+$('sheetToggle').onclick = toggleSheet;
+document.querySelector('.next')?.addEventListener('click', toggleSheet);
+
+let timelineKey = '';
+function renderTimeline() {
+  const el = document.getElementById('timeline');
+  if (!el || !$('hud').classList.contains('open')) return;
+  const list = state.dir > 0 ? route.stations : [...route.stations].reverse();
+  const next = route.nextStation(state.distance, state.dir);
+  const v = state.speed > 3 ? state.speed : route.def.cruiseKmh / 3.6;
+  const now = clock();
+  const rows = list.map((s) => {
+    const ahead = (s.d - state.distance) * state.dir;
+    const passed = ahead < -30;
+    let meta = '';
+    if (!passed) {
+      const eta = new Date(now.getTime() + (Math.max(0, ahead) / v) * 1000);
+      meta = `${fmtKm(Math.max(0, ahead))} · ${eta.getHours().toString().padStart(2, '0')}:${eta.getMinutes().toString().padStart(2, '0')}`;
+    }
+    return { cls: passed ? 'passed' : s === next ? 'next' : '', name: s.th, meta };
+  });
+  const key = JSON.stringify(rows);
+  if (key === timelineKey) return; // ไม่เปลี่ยน = ไม่ต้องวาดใหม่
+  timelineKey = key;
+  el.innerHTML = rows.map((r) => `<li class="${r.cls}"><span class="dot"></span><span class="name">${r.name}</span><span class="meta">${r.meta}</span></li>`).join('');
+  // เลื่อนไปที่สถานีถัดไปเฉพาะตอนเปิดการ์ดหรือเมื่อสถานีถัดไปเปลี่ยน (ไม่แย่งการเลื่อนของผู้ใช้)
+  if (next !== timelineNext) {
+    timelineNext = next;
+    const li = el.querySelector('.next');
+    if (li) el.scrollTop = li.offsetTop - el.clientHeight / 2;
+  }
+}
+let timelineNext = null;
 setTimeout(() => $('hint').classList.add('fade'), 6000);
 
 updateStatus();
