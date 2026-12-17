@@ -173,9 +173,15 @@ function tick(now) {
     }
   }
   // ความเร็วที่เป้าหมายขยับจริง (รวมการเร่งเวลา) ใช้ให้สปริงตามทันโดยไม่หน่วง
+  // โหมดจำลองเคลื่อนที่นุ่มนวลอยู่แล้ว ใช้ค่าตรงๆ / โหมด GPS ใช้สปริงให้รถไหลเข้าหาตำแหน่งใหม่อย่างนุ่มนวล
   const targetVel = state.prevTarget == null || dt === 0 ? 0 : (target - state.prevTarget) / dt;
   state.prevTarget = target;
-  state.distance = anim.update(target, targetVel, dt);
+  if (state.mode === 'sim') {
+    anim.snap(target);
+    state.distance = target;
+  } else {
+    state.distance = anim.update(target, targetVel, dt);
+  }
   state.speed = targetSpeed;
 
   trainLayer.setState(state.distance, state.dir, state.speed);

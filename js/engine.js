@@ -227,8 +227,11 @@ export class GpsTracker {
     if (!this.last || this.match !== MATCH.MATCHED) return null;
     const since = (Date.now() - this.last.t) / 1000;
     // หลังสัญญาณหายนาน ค่อยๆ ลดความเร็วคาดการณ์ลง (ไม่ให้รถวิ่งไปไกลเกินจริง)
-    const fade = since <= LOST_AFTER_S ? 1 : Math.max(0, 1 - (since - LOST_AFTER_S) / (PREDICT_MAX_S - LOST_AFTER_S));
-    const t = Math.min(since, LOST_AFTER_S) + Math.max(0, Math.min(since, PREDICT_MAX_S) - LOST_AFTER_S) * fade * 0.5;
+    const span = PREDICT_MAX_S - LOST_AFTER_S;
+    const fade = since <= LOST_AFTER_S ? 1 : Math.max(0, 1 - (since - LOST_AFTER_S) / span);
+    // เวลาที่ใช้คาดการณ์ = เต็มที่ช่วงแรก + ช่วงที่ความเร็วค่อยๆ ลดลงเป็นเส้นตรง (อินทิกรัล) → ไม่ถอยหลัง
+    const x = Math.max(0, Math.min(since, PREDICT_MAX_S) - LOST_AFTER_S);
+    const t = Math.min(since, LOST_AFTER_S) + x - (x * x) / (2 * span);
     const d = this.last.d + this.dir * this.last.speed * t;
     return {
       d: Math.max(0, Math.min(this.route.length, d)),
