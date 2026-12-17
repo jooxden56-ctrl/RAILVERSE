@@ -37,15 +37,17 @@ function hav(a, b) {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
+let goodEndpoint = null;
 async function overpass(q) {
-  for (const url of ENDPOINTS) {
+  const list = goodEndpoint ? [goodEndpoint, ...ENDPOINTS.filter((u) => u !== goodEndpoint)] : ENDPOINTS;
+  for (const url of list) {
     try {
-      log(`query ${url} …`);
       const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
       const text = await res.text();
-      if (!res.ok || text[0] !== '{') throw new Error('HTTP ' + res.status + ' ' + text.slice(0, 300).replace(/\s+/g, ' '));
+      if (!res.ok || text[0] !== '{') throw new Error('HTTP ' + res.status + ' ' + text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400));
+      goodEndpoint = url;
       return JSON.parse(text);
-    } catch (e) { log('  failed: ' + e.message); }
+    } catch (e) { log(`  ${url} failed: ` + e.message); }
   }
   throw new Error('Overpass ใช้งานไม่ได้');
 }
@@ -87,14 +89,24 @@ async function main() {
     const a = def.points[i].c, b = def.points[i + 1].c;
     boxes.push([Math.min(a[1], b[1]) - PAD, Math.min(a[0], b[0]) - PAD, Math.max(a[1], b[1]) + PAD, Math.max(a[0], b[0]) + PAD].map((v) => v.toFixed(4)).join(','));
   }
-  const q = `[out:json][timeout:240];
-(${boxes.map((bb) => `way["railway"="rail"](${bb});`).join('')});
-out body geom;
-(${boxes.map((bb) => `node["railway"~"^(station|halt)$"](${bb});`).join('')});
-out body;`;
-  const data = await overpass(q);
-  const ways = data.elements.filter((e) => e.type === 'way');
-  const stationsOsm = data.elements.filter((e) => e.type === 'node');
+  // ยิงทีละกล่อง (เล็ก เร็ว ไม่โดน timeout) แล้วรวมผล
+  const seen = new Set(), ways = [], stationsOsm = [];
+  for (let i = 0; i < boxes.length; i++) {
+    const bb = boxes[i];
+    const q = `[out:json][timeout:90];way["railway"="rail"](${bb});out body geom;node["railway"~"^(station|halt)$"](${bb});out body;`;
+    let data, tries = 0;
+    for (;;) {
+      try { data = await overpass(q); break; } catch (e) { if (++tries >= 3) throw e; await new Promise((r) => setTimeout(r, 5000 * tries)); }
+    }
+    for (const e of data.elements) {
+      const key = e.type + e.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      (e.type === 'way' ? ways : stationsOsm).push(e);
+    }
+    log(`box ${i + 1}/${boxes.length}: total ways ${ways.length}`);
+    await new Promise((r) => setTimeout(r, 1200));
+  }
   log(`ways ${ways.length}, station nodes ${stationsOsm.length}`);
 
   // สร้างกราฟ
