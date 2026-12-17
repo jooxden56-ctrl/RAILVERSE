@@ -38,6 +38,8 @@ export function setupBasemap(map) {
 
   // ภาพดาวเทียมอยู่ล่างสุด ต่อจากพื้นหลัง
   const afterBackground = baseLayers.find((l) => l.type !== 'background')?.id || first;
+  // พื้นสีดิน ใต้ภาพดาวเทียม: ถ้าภาพยังโหลดไม่ทันจะเห็นเป็นพื้นดินแทนช่องฟ้าโหว่
+  map.addLayer({ id: 'ground', type: 'background', paint: { 'background-color': '#59634a' } }, afterBackground);
   map.addLayer({
     id: 'satellite', type: 'raster', source: 'satellite',
     paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.05, 'raster-contrast': 0.05 },
@@ -66,6 +68,7 @@ export const BASEMAP_ORDER = ['hybrid', 'map', 'satellite'];
 export function setBasemapMode(map, mode) {
   const sat = mode !== 'map';
   vis(map, 'satellite', sat);
+  vis(map, 'ground', sat);
   vis(map, 'hillshade', !sat);
   for (const { id, type, lineOpacity } of baseLayers) {
     if (type === 'fill-extrusion') { vis(map, id, false); continue; } // ตึก 3D บังรถไฟ
@@ -117,5 +120,52 @@ export class AdaptiveTerrain {
     this.map.setTerrain(this.exaggeration > 0 ? { source: 'terrain-dem', exaggeration: this.exaggeration } : null);
     this.lastChange = now;
     this.onChange(this.exaggeration);
+  }
+}
+
+// โหลดภาพดาวเทียมล่วงหน้าตามรางข้างหน้า → แผนที่ไม่เป็นรูโหว่ตอนรถวิ่งเร็ว
+// (ภาพที่โหลดไว้ถูกเก็บในเครื่องโดย service worker ด้วย ใช้ได้ตอนสัญญาณหาย)
+const tileXY = (lng, lat, z) => {
+  const n = 2 ** z, r = (lat * Math.PI) / 180;
+  return [Math.floor(((lng + 180) / 360) * n), Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)];
+};
+
+export class TilePrefetcher {
+  constructor(route) {
+    this.route = route;
+    this.seen = new Set();
+    this.queue = [];
+    this.active = 0;
+    this.enabled = true;
+  }
+
+  // d = ตำแหน่งปัจจุบัน, dir = ทิศ, zoom = ซูมของกล้อง, ahead = ระยะที่จะโหลดล่วงหน้า (ม.)
+  update(d, dir, zoom, ahead = 6000) {
+    if (!this.enabled) return;
+    const base = Math.min(19, Math.floor(zoom) + 1);
+    const want = [];
+    for (let r = -300; r <= ahead; r += r < 1500 ? 120 : 300) {
+      const p = this.route.pointAt(d + dir * r);
+      const z = Math.max(base - 5, Math.round(base - Math.max(0, Math.log2(Math.max(r, 1) / 350))));
+      const [x, y] = tileXY(p.lng, p.lat, z);
+      const spread = z >= base - 1 ? 1 : 2; // ไกลออกไปมองเห็นกว้างขึ้น
+      for (let dx = -spread; dx <= spread; dx++) for (let dy = -spread; dy <= spread; dy++) {
+        const url = SAT_TILES.replace('{z}', z).replace('{y}', y + dy).replace('{x}', x + dx);
+        if (!this.seen.has(url)) { this.seen.add(url); want.push(url); }
+      }
+    }
+    if (this.seen.size > 20000) this.seen.clear();
+    this.queue.push(...want);
+    this.pump();
+  }
+
+  pump() {
+    while (this.active < 6 && this.queue.length) {
+      const url = this.queue.shift();
+      this.active++;
+      fetch(url, { mode: 'cors', credentials: 'omit' })
+        .catch(() => this.seen.delete(url))
+        .finally(() => { this.active--; this.pump(); });
+    }
   }
 }

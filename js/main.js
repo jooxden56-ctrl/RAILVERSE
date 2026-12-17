@@ -1,18 +1,18 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.13.1';
-import { Route } from './geo.js?v=0.13.1';
-import { TrainLayer } from './train/layer.js?v=0.13.1';
-import { TrainAnimationController } from './train/controllers.js?v=0.13.1';
-import { MODEL_SCALE } from './train/models.js?v=0.13.1';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.13.1';
-import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.13.1';
-import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.13.1';
-import { initInstall, install, installState } from './install.js?v=0.13.1';
-import { initUI, bounce } from './ui.js?v=0.13.1';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.13.1';
+import { ROUTES } from './routes.js?v=0.13.2';
+import { Route } from './geo.js?v=0.13.2';
+import { TrainLayer } from './train/layer.js?v=0.13.2';
+import { TrainAnimationController } from './train/controllers.js?v=0.13.2';
+import { MODEL_SCALE } from './train/models.js?v=0.13.2';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.13.2';
+import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.13.2';
+import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.13.2';
+import { initInstall, install, installState } from './install.js?v=0.13.2';
+import { initUI, bounce } from './ui.js?v=0.13.2';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, TilePrefetcher, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.13.2';
 
-export const VERSION = '0.13.1';
+export const VERSION = '0.13.2';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
@@ -306,6 +306,8 @@ let last = performance.now();
 let hudTimer = 0;
 let skyTimer = 0;
 let terrainTimer = 0;
+let prefetchTimer = 1.5;
+const prefetch = new TilePrefetcher(route);
 let terrain = null;
 let rafId = null;
 
@@ -355,6 +357,13 @@ function tick(now) {
   if (terrain && terrainTimer > 0.5) {
     terrainTimer = 0;
     terrain.update(state.distance);
+  }
+  prefetchTimer += dt;
+  if (prefetchTimer > 1.5) {
+    prefetchTimer = 0;
+    prefetch.enabled = basemap !== 'map';
+    const rate = Math.abs(state.speed) * (state.mode === 'sim' ? sim.multiplier : 1); // ม./วินาทีจริง
+    prefetch.update(state.distance, state.dir, map.getZoom(), Math.min(30000, 6000 + rate * 40));
   }
   skyTimer += dt;
   if ((skyTimer > 10 || (SKY_THEMES[skyTheme].sun && skyTimer > 0.5)) && map.isStyleLoaded()) {
