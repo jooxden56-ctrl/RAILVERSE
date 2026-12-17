@@ -68,7 +68,7 @@
     // แสดงข้อผิดพลาดบนหน้าจอ (ช่วยดีบักบนมือถือที่ไม่มีคอนโซล)
     function railverseFail(msg) {
       var el = document.getElementById('loading');
-      if (!el) return;
+      if (!el || window.railverseLoaded) return;
       el.classList.remove('done');
       el.innerHTML = '<div style="padding:24px;text-align:center;line-height:1.6">โหลดไม่สำเร็จ 😢<br><small style="opacity:.7;word-break:break-all">' +
         String(msg).replace(/</g, '&lt;') + '</small></div>';

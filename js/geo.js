@@ -107,9 +107,9 @@ export class Route {
   }
 
   // สถานีถัดไปตามทิศการเดินทาง (dir = +1 ไปปลายทาง, -1 กลับต้นทาง)
-  nextStation(d, dir) {
-    if (dir > 0) return this.stations.find((s) => s.d > d + 30) || this.stations[this.stations.length - 1];
-    for (let i = this.stations.length - 1; i >= 0; i--) if (this.stations[i].d < d - 30) return this.stations[i];
+  nextStation(d, dir, margin = 30) {
+    if (dir > 0) return this.stations.find((s) => s.d > d + margin) || this.stations[this.stations.length - 1];
+    for (let i = this.stations.length - 1; i >= 0; i--) if (this.stations[i].d < d - margin) return this.stations[i];
     return this.stations[0];
   }
 

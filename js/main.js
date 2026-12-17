@@ -31,6 +31,7 @@ const state = {
   speed: 0, // ม./วินาที
   simIndex: Math.max(0, SIM_SPEEDS.indexOf(parseInt(params.get('x'), 10) || 10)),
   dwell: 0,
+  atStation: null, // สถานีที่กำลังจอดอยู่ (โหมดจำลอง)
   camera: CAMERAS[params.get('cam')] ? params.get('cam') : 'chase',
   follow: true,
   camBearing: null,
@@ -116,11 +117,12 @@ map.on('style.load', () => {
   });
 
   map.addLayer(trainLayer);
+  window.railverseLoaded = true;
   setTimeout(() => $('loading').classList.add('done'), 300);
 });
 
 // ถ้าผู้ใช้ลากแผนที่เอง ให้หยุดติดตามรถไฟชั่วคราว
-for (const ev of ['dragstart', 'rotatestart', 'pitchstart']) {
+for (const ev of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) {
   map.on(ev, (e) => {
     if (e.originalEvent) setFollow(false);
   });
@@ -134,14 +136,15 @@ function setFollow(on) {
 
 // ---------- โหมดจำลอง ----------
 function simStep(dt) {
-  const next = route.nextStation(state.distance, state.dir);
-  const toStop = Math.abs(next.d - state.distance);
-
   if (state.dwell > 0) {
     state.dwell -= dt;
     state.speed = 0;
+    if (state.dwell <= 0) state.atStation = null;
     return;
   }
+
+  const next = route.nextStation(state.distance, state.dir, 0.5);
+  const toStop = Math.abs(next.d - state.distance);
 
   const cruise = route.def.cruiseKmh / 3.6;
   const brakeLimit = Math.sqrt(2 * ACCEL * Math.max(0, toStop - 2));
@@ -152,9 +155,10 @@ function simStep(dt) {
   const move = Math.min(state.speed * dt, toStop);
   state.distance += state.dir * move;
 
-  if (toStop - move < 1 && state.speed < 1.5) {
+  if (toStop - move < 3 && state.speed < 1.5) {
     state.distance = next.d;
     state.speed = 0;
+    state.atStation = next;
     const atEnd = next.d <= 0 || next.d >= route.length;
     if (atEnd) state.dir *= -1; // ถึงปลายทางแล้วกลับรถ
     state.dwell = DWELL_S;
@@ -303,11 +307,11 @@ function updateHud() {
   const etaSpeed = v > 3 ? v : route.def.cruiseKmh / 3.6;
 
   $('speed').textContent = Math.round(v * 3.6);
-  $('nextStation').textContent = next.th;
-  $('nextInfo').textContent =
-    state.mode === 'sim' && state.dwell > 0
-      ? `จอดที่สถานีอีก ${Math.ceil(state.dwell)} วินาที`
-      : `อีก ${fmtKm(toNext)} · ~${fmtTime(toNext / etaSpeed)}`;
+  const dwelling = state.mode === 'sim' && state.dwell > 0 && state.atStation;
+  $('nextStation').textContent = dwelling ? `จอดที่ ${state.atStation.th}` : next.th;
+  $('nextInfo').textContent = dwelling
+    ? `ออกเดินทางในอีก ${Math.ceil(state.dwell)} วินาที`
+    : `อีก ${fmtKm(toNext)} · ~${fmtTime(toNext / etaSpeed)}`;
   $('fromName').textContent = from.th;
   $('toName').textContent = to.th;
   $('progressText').textContent = `${Math.round(progress * 100)}%`;
@@ -340,6 +344,7 @@ $('btnSpeed').onclick = () => {
 $('btnDir').onclick = () => {
   state.dir *= -1;
   state.dwell = 0;
+  state.atStation = null;
   state.speed = 0;
 };
 $('btnFollow').onclick = () => setFollow(true);
