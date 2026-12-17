@@ -16,7 +16,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=0.14.1" />
+  <link rel="stylesheet" href="css/style.css?v=0.14.2" />
   <script type="importmap">
     {
       "imports": {
@@ -194,7 +194,7 @@
     function railversePreview() {
       if (railversePreviewed) return; railversePreviewed = true;
       var $ = function (id) { return document.getElementById(id); };
-      import('./js/ui.js?v=0.14.1').then(function (m) {
+      import('./js/ui.js?v=0.14.2').then(function (m) {
         m.initUI({ mapEl: $('map'), onToggleSheet: function () { $('hud').classList.toggle('open'); m.bounce($('hud')); } });
       });
       $('timeline').innerHTML = ['กรุงเทพอภิวัฒน์', 'ดอนเมือง', 'รังสิต', 'อยุธยา', 'ชุมทางบ้านภาชี'].map(function (n, i) {
@@ -209,7 +209,7 @@
       $('glassSlider').oninput = function () { document.documentElement.style.setProperty('--tint', this.value / 100); };
       // ดูธีมท้องฟ้าในโหมดพรีวิว: ?uipreview&sky=miami
       var sk = (location.search.match(/sky=(\w+)/) || [])[1];
-      if (sk) import('./js/sky.js?v=0.14.1').then(function (m) {
+      if (sk) import('./js/sky.js?v=0.14.2').then(function (m) {
         var t = m.SKY_THEMES[sk]; if (!t || !t.pal) return; var r = document.documentElement.style, p = t.pal;
         r.setProperty('--sky', p.sky); r.setProperty('--sky-mid', p.skyMid); r.setProperty('--horizon', p.horizon); r.setProperty('--edge', '46vh');
         r.setProperty('--stars', p.stars ? 1 : 0); r.setProperty('--sun-core', p.sunCore || '#fff'); r.setProperty('--sun-glow', p.sunGlow || p.sunColor);
@@ -235,7 +235,7 @@
     if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
   </script>
   <script type="module">
-    import('./js/main.js?v=0.14.1').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
+    import('./js/main.js?v=0.14.2').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
   </script>
 </body>
 </html>

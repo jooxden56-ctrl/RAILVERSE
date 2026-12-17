@@ -6,9 +6,10 @@
 //   free      ผู้ใช้เลื่อน/หมุน/ซูมแผนที่ได้อิสระ ไม่ติดตามรถ
 
 export const CAMERA_MODES = {
-  follow: { label: 'ตามหลัง', icon: '🎥', zoom: 16.9, pitch: 68, pad: 0.32 },
-  cinematic: { label: 'ภาพยนตร์', icon: '🎬', zoom: 17.4, pitch: 74, pad: 0.22 },
-  top: { label: 'บนฟ้า', icon: '🛰', zoom: 14, pitch: 0, pad: 0 },
+  // pad = ตำแหน่งรถในพื้นที่ที่มองเห็น (0 = ขอบบน, 1 = ขอบบนของการ์ด) — ไม่ให้รถจมใต้การ์ด
+  follow: { label: 'ตามหลัง', icon: '🎥', zoom: 16.9, pitch: 68, pad: 0.8 },
+  cinematic: { label: 'ภาพยนตร์', icon: '🎬', zoom: 17.2, pitch: 72, pad: 0.7 },
+  top: { label: 'บนฟ้า', icon: '🛰', zoom: 14, pitch: 0, pad: 0.5 },
   cab: { label: 'ห้องคนขับ', icon: '🚂', zoom: 18, pitch: 83, pad: 0 },
   free: { label: 'อิสระ', icon: '🗺', zoom: null, pitch: null, pad: 0 },
 };
@@ -127,8 +128,8 @@ export class CameraController {
     let zoomTarget = this.target.zoom;
     if (this.mode === 'cinematic') {
       // โคจรช้าๆ ไปมา + ซูมเข้าออกเบาๆ
-      yawTarget += 40 * Math.sin(this.time * 0.07);
-      zoomTarget += 0.35 * Math.sin(this.time * 0.05);
+      yawTarget += 35 * Math.sin(this.time * 0.07);
+      zoomTarget += 0.25 * Math.sin(this.time * 0.05);
     }
     this.cur.zoom = lerp(this.cur.zoom, zoomTarget, k);
     this.cur.pitch = lerp(this.cur.pitch, this.target.pitch, k);
@@ -136,6 +137,8 @@ export class CameraController {
     this.cur.pad = lerp(this.cur.pad, this.target.pad, k);
 
     const h = this.map.getContainer().clientHeight;
+    // พื้นที่ที่มองเห็นจริง = ระหว่างแถบด้านบนกับการ์ดด้านล่าง
+    const ins = this.insets(h);
     if (this.mode === 'cab') {
       // วางกล้องที่ระดับสายตาคนขับเหนือหัวรถ: แผนที่วางกล้องไว้หลังจุดกลางจอ
       // ระยะ D = 1.5 × ความสูงจอ (พิกเซล) → เลือกซูมให้กล้องสูง CAB_EYE ม. แล้วเลื่อนจุดกลางไปข้างหน้า
@@ -146,7 +149,8 @@ export class CameraController {
       const bearing = this.heading + this.cur.yaw;
       const eye = offset(head, this.heading, 4); // ยื่นหน้าหัวรถเล็กน้อย ไม่ให้เห็นตัวรถบังจอ
       const center = offset(eye, bearing, dist * Math.sin(pr));
-      this.map.jumpTo({ center: [center.lng, center.lat], zoom, pitch, bearing, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+      // ดันจุดกลางขึ้นเหนือการ์ด → เส้นขอบฟ้าสูงขึ้น เห็นรางข้างหน้ามากขึ้น ฟ้าน้อยลง
+      this.map.jumpTo({ center: [center.lng, center.lat], zoom, pitch, bearing, padding: { top: 0, bottom: Math.min(ins.bottom, h * 0.35), left: 0, right: 0 } });
       return;
     }
     this.map.jumpTo({
@@ -154,7 +158,32 @@ export class CameraController {
       zoom: this.cur.zoom,
       pitch: this.cur.pitch,
       bearing: this.heading + this.cur.yaw,
-      padding: { top: h * this.cur.pad, bottom: 0, left: 0, right: 0 },
+      padding: this.padFor(h, ins, this.cur.pad),
     });
+  }
+
+  // ระยะที่ถูกแถบด้านบนและการ์ดด้านล่างบัง (พิกเซล)
+  insets(h) {
+    const now = performance.now();
+    if (this._ins && now - this._insT < 500) return this._ins;
+    let top = 0, bottom = 0;
+    const bar = document.querySelector('.top');
+    const sheet = document.getElementById('hud');
+    const r = (el) => el?.getBoundingClientRect?.();
+    if (r(bar)) top = Math.max(0, r(bar).bottom);
+    if (r(sheet) && !sheet.classList.contains('open')) bottom = Math.max(0, h - r(sheet).top);
+    else if (r(sheet)) bottom = h * 0.3; // การ์ดขยายเต็ม ใช้ค่าคงที่ ไม่ให้กล้องกระโดด
+    this._ins = { top: Math.min(top, h * 0.25), bottom: Math.min(bottom, h * 0.45) };
+    this._insT = now;
+    return this._ins;
+  }
+
+  // วางรถไว้ที่สัดส่วน f ของพื้นที่ที่มองเห็น
+  padFor(h, ins, f) {
+    const y = ins.top + (h - ins.top - ins.bottom) * f; // ตำแหน่งรถที่ต้องการ (พิกเซลจากบน)
+    // จุดกลางของแผนที่ = (top + h - bottom) / 2
+    let top = 2 * y - h, bottom = 0;
+    if (top < 0) { bottom = -top; top = 0; }
+    return { top, bottom, left: 0, right: 0 };
   }
 }

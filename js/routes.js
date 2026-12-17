@@ -4,11 +4,11 @@
 //         และใช้เป็นเส้นทางจำลองถ้ายังไม่มีข้อมูลรางจริง)
 // track:  แนวรางจริงจาก OpenStreetMap (ถ้ามี) — ถ้าไม่มีจะแสดงเป็น "เส้นทางจำลอง"
 
-import { NORTHERN_TRACK } from './data/northern.js?v=0.14.1';
-import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.14.1';
-import { SOUTHERN_TRACK } from './data/southern.js?v=0.14.1';
-import { EASTERN_TRACK } from './data/eastern.js?v=0.14.1';
-import { PATTAYA_TRACK } from './data/pattaya.js?v=0.14.1';
+import { NORTHERN_TRACK } from './data/northern.js?v=0.14.2';
+import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.14.2';
+import { SOUTHERN_TRACK } from './data/southern.js?v=0.14.2';
+import { EASTERN_TRACK } from './data/eastern.js?v=0.14.2';
+import { PATTAYA_TRACK } from './data/pattaya.js?v=0.14.2';
 
 export const ROUTES = [
   {

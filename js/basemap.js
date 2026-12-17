@@ -4,7 +4,9 @@
 //   map:       แผนที่เวกเตอร์ OpenFreeMap เดิม + เงาภูเขา (hillshade)
 //   ทั้งสองแบบใช้ภูมิประเทศ 3 มิติจาก AWS Terrain Tiles (ข้อมูลความสูงแบบ terrarium)
 
-const SAT_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+// blankTile=false: ถ้าพื้นที่นั้นไม่มีภาพละเอียด ให้ตอบ 404 แทนภาพเทา "Map data not yet available"
+// แผนที่จะขยายภาพระดับที่หยาบกว่ามาแสดงแทน (ต่างจังหวัดหลายจุดมีภาพถึงแค่ซูม 17)
+export const SAT_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
 const DEM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 
 let baseLayers = []; // เลเยอร์ของสไตล์แผนที่เดิม (ไม่รวมของเรา) พร้อมค่าความทึบเดิมของเส้น
@@ -21,7 +23,7 @@ export function setupBasemap(map) {
     type: 'raster',
     tiles: [SAT_TILES],
     tileSize: 256,
-    maxzoom: 19,
+    maxzoom: 18, // ต่างจังหวัดส่วนใหญ่มีภาพถึงซูม 18 เท่านั้น — ซูมเกินนี้ขยายภาพ 18 แทน (ไม่ขึ้นแผ่นเทา)
     attribution: 'ภาพดาวเทียม © Esri, Maxar, Earthstar Geographics',
   });
   // แหล่งความสูงแยกสำหรับภูมิประเทศและเงาภูเขา (MapLibre แนะนำให้แยกกัน)
@@ -142,7 +144,7 @@ export class TilePrefetcher {
   // d = ตำแหน่งปัจจุบัน, dir = ทิศ, zoom = ซูมของกล้อง, ahead = ระยะที่จะโหลดล่วงหน้า (ม.)
   update(d, dir, zoom, ahead = 6000) {
     if (!this.enabled) return;
-    const base = Math.min(19, Math.floor(zoom) + 1);
+    const base = Math.min(18, Math.floor(zoom) + 1);
     const want = [];
     for (let r = -300; r <= ahead; r += r < 1500 ? 120 : 300) {
       const p = this.route.pointAt(d + dir * r);

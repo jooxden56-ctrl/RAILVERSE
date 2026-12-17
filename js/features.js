@@ -6,8 +6,8 @@
 //   TripLog            บันทึกทริป + ทำรูปสรุปไว้แชร์
 //   OfflinePack        ดาวน์โหลดภาพดาวเทียมทั้งสายไว้ใช้ตอนไม่มีสัญญาณ
 
-import { TIMETABLES } from './data/timetables.js?v=0.14.1';
-import { POIS } from './data/pois.js?v=0.14.1';
+import { TIMETABLES } from './data/timetables.js?v=0.14.2';
+import { POIS } from './data/pois.js?v=0.14.2';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -423,7 +423,7 @@ export async function shareTrip(trip, route) {
 }
 
 // ---------- ดาวน์โหลดแผนที่ทั้งสาย ----------
-const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
 const tileXY = (lng, lat, z) => {
   const n = 2 ** z, r = (lat * Math.PI) / 180;
   return [Math.floor(((lng + 180) / 360) * n), Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)];
