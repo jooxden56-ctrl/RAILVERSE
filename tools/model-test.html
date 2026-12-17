@@ -68,6 +68,7 @@ try {
         document.getElementById('tex').append(Object.assign(document.createElement('div'), { textContent: `${name} — ${label}` }), c);
       }
     }
+  }
   const sp = sunPosition(new Date('2026-12-17T10:00:00+07:00'), 18.78, 98.99);
   out.push(`sun Chiang Mai 10:00 → bearing ${sp.bearing.toFixed(1)}°, altitude ${sp.altitude.toFixed(1)}°`);
   ok(sp.bearing > 120 && sp.bearing < 160 && sp.altitude > 30 && sp.altitude < 45, 'sun position plausible (SE, ~37°)');
