@@ -16,7 +16,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=0.13.4" />
+  <link rel="stylesheet" href="css/style.css?v=0.14.0" />
   <script type="importmap">
     {
       "imports": {
@@ -67,6 +67,7 @@
     <button class="ib-close" aria-label="ปิด"><svg class="ico"><use href="#i-close" /></svg></button>
   </div>
 
+  <div class="glass toast" id="toast" role="status" aria-live="polite"></div>
   <div class="glass capsule hint" id="hint">ลาก 1 นิ้ว หมุนกล้อง · จีบ 2 นิ้ว ซูม</div>
 
   <!-- การ์ดการเดินทาง (แตะเพื่อขยายดูทุกสถานี) -->
@@ -87,8 +88,13 @@
       <div class="bar"><div class="fill" id="progressFill"></div></div>
       <div class="ends"><span id="fromName">—</span><span><b id="progressText">0%</b> · <i class="src" id="trackSrc">—</i></span><span id="toName">—</span></div>
     </div>
+    <div class="chips-row" id="tripChips" hidden></div>
     <div class="warn hidden" id="warn"></div>
-    <ol class="timeline" id="timeline" aria-label="สถานีทั้งหมด"></ol>
+    <div class="more">
+      <div class="elev" id="elev"></div>
+      <div class="tl-hint">แตะชื่อสถานีเพื่อตั้งเตือนก่อนถึง 🔔</div>
+      <ol class="timeline" id="timeline" aria-label="สถานีทั้งหมด"></ol>
+    </div>
   </section>
 
   <!-- แถบเครื่องมือลอย -->
@@ -109,7 +115,7 @@
     </div>
     <div class="group">
       <div class="glabel">เส้นทาง</div>
-      <div class="segmented" id="segRoute"></div>
+      <div class="segmented wrap" id="segRoute"></div>
     </div>
     <div class="group">
       <div class="glabel">แผนที่</div>
@@ -126,8 +132,30 @@
     <div class="group">
       <div class="glabel">มุมกล้อง</div>
       <div class="segmented" id="segCam">
-        <button data-v="follow">ตามหลัง</button><button data-v="cinematic">ภาพยนตร์</button><button data-v="top">บนฟ้า</button><button data-v="free">อิสระ</button>
+        <button data-v="follow">ตามหลัง</button><button data-v="cinematic">หนัง</button><button data-v="cab">คนขับ</button><button data-v="top">บนฟ้า</button><button data-v="free">อิสระ</button>
       </div>
+    </div>
+    <div class="group">
+      <div class="glabel">รุ่นรถไฟ</div>
+      <div class="segmented" id="segModel"></div>
+    </div>
+    <div class="group">
+      <div class="glabel">ขบวนรถ (ตารางเวลา) <span class="gval" id="trainNote"></span></div>
+      <div class="segmented wrap" id="segTrain"></div>
+      <div class="gnote">เทียบตำแหน่ง GPS กับตารางเวลา บอกว่าช้าหรือเร็วกี่นาที · ตารางอาจเปลี่ยน ตรวจสอบกับ รฟท. 1690</div>
+    </div>
+    <div class="group">
+      <div class="glabel">ใช้แบบไม่มีสัญญาณ <span class="gval" id="offlineVal"></span></div>
+      <div class="segmented" id="segOffline">
+        <button data-v="light">เบา</button><button data-v="full">ละเอียด</button>
+      </div>
+      <button class="install-btn" id="btnOffline">ดาวน์โหลดแผนที่ทั้งสาย</button>
+      <div class="dl-bar" id="dlBar" hidden><div class="dl-fill" id="dlFill"></div></div>
+      <div class="gnote" id="offlineNote">โหลดภาพดาวเทียมตลอดเส้นทางเก็บไว้ในเครื่อง ควรใช้ Wi-Fi</div>
+    </div>
+    <div class="group">
+      <div class="glabel">ทริปของฉัน</div>
+      <ul class="trips" id="tripList"></ul>
     </div>
     <div class="group">
       <div class="glabel">Liquid Glass <span class="gval" id="glassVal">แก้วใส</span></div>
@@ -166,7 +194,7 @@
     function railversePreview() {
       if (railversePreviewed) return; railversePreviewed = true;
       var $ = function (id) { return document.getElementById(id); };
-      import('./js/ui.js?v=0.13.4').then(function (m) {
+      import('./js/ui.js?v=0.14.0').then(function (m) {
         m.initUI({ mapEl: $('map'), onToggleSheet: function () { $('hud').classList.toggle('open'); m.bounce($('hud')); } });
       });
       $('timeline').innerHTML = ['กรุงเทพอภิวัฒน์', 'ดอนเมือง', 'รังสิต', 'อยุธยา', 'ชุมทางบ้านภาชี'].map(function (n, i) {
@@ -181,7 +209,7 @@
       $('glassSlider').oninput = function () { document.documentElement.style.setProperty('--tint', this.value / 100); };
       // ดูธีมท้องฟ้าในโหมดพรีวิว: ?uipreview&sky=miami
       var sk = (location.search.match(/sky=(\w+)/) || [])[1];
-      if (sk) import('./js/sky.js?v=0.13.4').then(function (m) {
+      if (sk) import('./js/sky.js?v=0.14.0').then(function (m) {
         var t = m.SKY_THEMES[sk]; if (!t || !t.pal) return; var r = document.documentElement.style, p = t.pal;
         r.setProperty('--sky', p.sky); r.setProperty('--sky-mid', p.skyMid); r.setProperty('--horizon', p.horizon); r.setProperty('--edge', '46vh');
         r.setProperty('--stars', p.stars ? 1 : 0); r.setProperty('--sun-core', p.sunCore || '#fff'); r.setProperty('--sun-glow', p.sunGlow || p.sunColor);
@@ -189,13 +217,25 @@
         $('map').style.background = 'linear-gradient(to bottom, transparent 46vh, #3d4a35 46vh, #2c3826)'; // พื้นจำลอง
       });
       $('speed').textContent = '87'; $('nextStation').textContent = 'ดอนเมือง'; $('nextInfo').textContent = 'อีก 4.2 กม. · ~3 นาที';
+      // ตัวอย่างฟีเจอร์ v0.14
+      $('tripChips').hidden = false;
+      $('tripChips').innerHTML = '<span class="chip2 dest">🔔 อยุธยา · 41 กม. · ~28 นาที</span><span class="chip2 late">🕒 ด่วนพิเศษ 7 · ช้า 12 นาที</span>';
+      $('timeline').querySelectorAll('li')[3].classList.add('dest');
+      $('timeline').querySelectorAll('.name').forEach(function (n) { n.innerHTML += ' <span class="bell">🔔</span>'; });
+      $('segModel').innerHTML = '<button data-v="a" class="sel">CNR</button><button>ครีมแดง</button><button>รถนอน</button>';
+      $('segRoute').innerHTML = '<button class="sel">สายเหนือ</button><button>สายอีสาน</button><button>สายใต้</button><button>สายตะวันออก</button><button>สายพัทยา</button>';
+      $('segTrain').innerHTML = '<button>ไม่ใช้</button><button class="sel">7</button><button>9</button>';
+      $('tripList').innerHTML = '<li><div class="t-main"><div class="t-title">กรุงเทพอภิวัฒน์ → ลำปาง</div><div class="t-sub">17 ธ.ค. · 625 กม. · 8 ชม. 20 นาที · สูงสุด 102 กม./ชม. · GPS</div></div><button>แชร์</button><button>✕</button></li>';
+      var e = $('elev'); var d = 'M0,64'; for (var i = 0; i <= 80; i++) d += 'L' + (i * 4) + ',' + (58 - Math.max(0, Math.sin(i / 9) * 8 + (i > 50 ? (i - 50) * 1.6 : 0))); d += 'L320,64Z';
+      e.innerHTML = '<div class="elev-head"><span>ความสูง <b>21 ม.</b> · ทางราบ</span><span>2–576 ม.</span></div><svg viewBox="0 0 320 64" preserveAspectRatio="none"><path d="' + d + '" fill="#ffb26b" opacity="0.5"/><line x1="40" x2="40" y1="0" y2="64" class="elev-now"/></svg>';
+      if (/toast/.test(location.search)) setTimeout(function () { var t = $('toast'); t.innerHTML = '<span class="t-icon">🐒</span><b>พระปรางค์สามยอด ลพบุรี</b><br>ปรางค์ศิลปะขอมอยู่ติดทางรถไฟ ขึ้นชื่อเรื่องฝูงลิงทั่วเมือง'; t.classList.add('show'); }, 300);
     }
     window.addEventListener('error', function (e) { if (e.message === 'Script error.' && !e.error) return; railverseFail(e.message || (e.target && e.target.src) || 'error'); });
     window.addEventListener('unhandledrejection', function (e) { railverseFail(e.reason && e.reason.message || e.reason); });
     if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
   </script>
   <script type="module">
-    import('./js/main.js?v=0.13.4').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
+    import('./js/main.js?v=0.14.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
   </script>
 </body>
 </html>

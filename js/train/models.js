@@ -15,8 +15,28 @@
 
 export const TRAIN_MODELS = {
   placeholder: {
-    name: 'รถไฟจำลอง (Placeholder)',
+    name: 'ด่วนพิเศษ CNR',
+    short: 'CNR',
     type: 'procedural',
+    style: 'cnr',
+    loco: { length: 16 },
+    coach: { length: 20 },
+    coaches: 4,
+  },
+  classic: {
+    name: 'รถเร็ว สีครีม-แดง (รุ่นเก่า)',
+    short: 'ครีมแดง',
+    type: 'procedural',
+    style: 'classic',
+    loco: { length: 16 },
+    coach: { length: 20 },
+    coaches: 4,
+  },
+  sleeper: {
+    name: 'รถนอน สีน้ำเงิน',
+    short: 'รถนอน',
+    type: 'procedural',
+    style: 'sleeper',
     loco: { length: 16 },
     coach: { length: 20 },
     coaches: 4,

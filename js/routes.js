@@ -4,8 +4,8 @@
 //         และใช้เป็นเส้นทางจำลองถ้ายังไม่มีข้อมูลรางจริง)
 // track:  แนวรางจริงจาก OpenStreetMap (ถ้ามี) — ถ้าไม่มีจะแสดงเป็น "เส้นทางจำลอง"
 
-import { NORTHERN_TRACK } from './data/northern.js?v=0.13.4';
-import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.13.4';
+import { NORTHERN_TRACK } from './data/northern.js?v=0.14.0';
+import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.14.0';
 
 export const ROUTES = [
   {

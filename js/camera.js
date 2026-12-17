@@ -9,11 +9,19 @@ export const CAMERA_MODES = {
   follow: { label: 'ตามหลัง', icon: '🎥', zoom: 16.9, pitch: 68, pad: 0.32 },
   cinematic: { label: 'ภาพยนตร์', icon: '🎬', zoom: 17.4, pitch: 74, pad: 0.22 },
   top: { label: 'บนฟ้า', icon: '🛰', zoom: 14, pitch: 0, pad: 0 },
+  cab: { label: 'ห้องคนขับ', icon: '🚂', zoom: 18, pitch: 83, pad: 0 },
   free: { label: 'อิสระ', icon: '🗺', zoom: null, pitch: null, pad: 0 },
 };
-export const CAMERA_ORDER = ['follow', 'cinematic', 'top', 'free'];
+export const CAMERA_ORDER = ['follow', 'cinematic', 'cab', 'top', 'free'];
 
-const ZOOM_MIN = 9, ZOOM_MAX = 19.5, PITCH_MAX = 80;
+// มุมมองห้องคนขับ: ความสูงตาเหนือราง (ม.) — โมเดลขยาย 3 เท่า จึงสูงกว่าของจริง
+const CAB_EYE = 11;
+const offset = (p, bearing, d) => {
+  const b = (bearing * Math.PI) / 180;
+  return { lng: p.lng + (d * Math.sin(b)) / (111320 * Math.cos((p.lat * Math.PI) / 180)), lat: p.lat + (d * Math.cos(b)) / 111320 };
+};
+
+const ZOOM_MIN = 9, ZOOM_MAX = 19.5, PITCH_MAX = 80, CAB_PITCH_MIN = 60, CAB_PITCH_MAX = 85;
 const HANDLERS = ['dragPan', 'dragRotate', 'scrollZoom', 'doubleClickZoom'];
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -76,7 +84,8 @@ export class CameraController {
       if (this.mode === 'free' || this.pinching || this.pointers.size !== 1) return;
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
       this.target.yaw -= dx * 0.3;
-      this.target.pitch = Math.max(0, Math.min(PITCH_MAX, this.target.pitch + dy * 0.25));
+      const pmax = this.mode === 'cab' ? CAB_PITCH_MAX : PITCH_MAX, pmin = this.mode === 'cab' ? CAB_PITCH_MIN : 0;
+      this.target.pitch = Math.max(pmin, Math.min(pmax, this.target.pitch + dy * 0.25));
       // ลากนิ้วแล้วให้กล้องตอบสนองทันที
       this.cur.yaw = this.target.yaw;
       this.cur.pitch = this.target.pitch;
@@ -106,9 +115,10 @@ export class CameraController {
   }
 
   // focus: จุดที่กล้องมอง (กลางขบวน), trainHeading: ทิศรถไฟ (องศา)
-  update(focus, trainHeading, dt) {
+  // head: ตำแหน่งหัวรถ (ใช้กับมุมห้องคนขับ)
+  update(focus, trainHeading, dt, head = focus) {
     this.time += dt;
-    const smooth = this.mode === 'cinematic' ? 0.7 : 2;
+    const smooth = this.mode === 'cinematic' ? 0.7 : this.mode === 'cab' ? 5 : 2;
     this.heading = this.heading == null ? trainHeading : (this.heading + angleDiff(this.heading, trainHeading) * (1 - Math.exp(-dt * smooth)) + 360) % 360;
     if (this.mode === 'free' || this.pinching) return;
 
@@ -126,6 +136,19 @@ export class CameraController {
     this.cur.pad = lerp(this.cur.pad, this.target.pad, k);
 
     const h = this.map.getContainer().clientHeight;
+    if (this.mode === 'cab') {
+      // วางกล้องที่ระดับสายตาคนขับเหนือหัวรถ: แผนที่วางกล้องไว้หลังจุดกลางจอ
+      // ระยะ D = 1.5 × ความสูงจอ (พิกเซล) → เลือกซูมให้กล้องสูง CAB_EYE ม. แล้วเลื่อนจุดกลางไปข้างหน้า
+      const pitch = Math.min(CAB_PITCH_MAX, this.cur.pitch), pr = (pitch * Math.PI) / 180;
+      const mPerPxAtZ0 = (40075016.7 * Math.cos((head.lat * Math.PI) / 180)) / 512;
+      const dist = CAB_EYE / Math.cos(pr); // ระยะกล้อง–จุดกลาง (ม.)
+      const zoom = Math.log2((1.5 * h * mPerPxAtZ0) / dist);
+      const bearing = this.heading + this.cur.yaw;
+      const eye = offset(head, this.heading, 4); // ยื่นหน้าหัวรถเล็กน้อย ไม่ให้เห็นตัวรถบังจอ
+      const center = offset(eye, bearing, dist * Math.sin(pr));
+      this.map.jumpTo({ center: [center.lng, center.lat], zoom, pitch, bearing, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+      return;
+    }
     this.map.jumpTo({
       center: [focus.lng, focus.lat],
       zoom: this.cur.zoom,

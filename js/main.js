@@ -1,18 +1,20 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.13.4';
-import { Route } from './geo.js?v=0.13.4';
-import { TrainLayer } from './train/layer.js?v=0.13.4';
-import { TrainAnimationController } from './train/controllers.js?v=0.13.4';
-import { MODEL_SCALE } from './train/models.js?v=0.13.4';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.13.4';
-import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.13.4';
-import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.13.4';
-import { initInstall, install, installState } from './install.js?v=0.13.4';
-import { initUI, bounce } from './ui.js?v=0.13.4';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, TilePrefetcher, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.13.4';
+import { ROUTES } from './routes.js?v=0.14.0';
+import { Route } from './geo.js?v=0.14.0';
+import { TrainLayer } from './train/layer.js?v=0.14.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.14.0';
+import { MODEL_SCALE } from './train/models.js?v=0.14.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.14.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.14.0';
+import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.14.0';
+import { initInstall, install, installState } from './install.js?v=0.14.0';
+import { initUI, bounce } from './ui.js?v=0.14.0';
+import { TRAIN_MODELS } from './train/models.js?v=0.14.0';
+import { DestinationAlert, Timetable, PoiGuide, ElevationProfile, TripLog, OfflinePack, OFFLINE_LEVELS, shareTrip, hhmm, fmtDur, toast, unlockAudio } from './features.js?v=0.14.0';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, TilePrefetcher, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.14.0';
 
-export const VERSION = '0.13.4';
+export const VERSION = '0.14.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
@@ -63,6 +65,14 @@ function maybeSwitchRoute() {
   }
 }
 const anim = new TrainAnimationController();
+
+// ฟีเจอร์ระหว่างเดินทาง (เตือนสถานี, ตารางเวลา, จุดน่าสนใจ, กราฟความสูง, บันทึกทริป, แผนที่ออฟไลน์)
+const dest = new DestinationAlert(route);
+const timetable = new Timetable(route);
+const pois = new PoiGuide(route);
+const elev = new ElevationProfile(route);
+const triplog = new TripLog(route);
+const offline = new OfflinePack(route);
 const state = { mode: 'sim', distance: sim.distance, dir: sim.dir, speed: 0, prevTarget: null };
 
 // ---------- แผนที่ ----------
@@ -74,7 +84,7 @@ const map = new maplibregl.Map({
   center: [start.lng, start.lat],
   zoom: 15,
   pitch: 60,
-  maxPitch: 80,
+  maxPitch: 85,
   pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // จำกัดความละเอียด ประหยัดแบต/GPU บนมือถือ
   attributionControl: { compact: true },
   fadeDuration: 0,
@@ -87,7 +97,10 @@ map.on('error', (e) => {
   }
 });
 
-const trainLayer = new TrainLayer(route, { modelId: params.get('model') || undefined });
+let modelId = params.get('model');
+try { modelId = modelId || localStorage.getItem('railverse.model'); } catch { /* โหมดส่วนตัว */ }
+if (!TRAIN_MODELS[modelId]) modelId = 'placeholder';
+const trainLayer = new TrainLayer(route, { modelId });
 const camera = new CameraController(map, params.get('cam') || 'follow');
 
 map.on('style.load', () => {
@@ -161,6 +174,7 @@ map.on('style.load', () => {
   map.addSource('night', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } });
   map.addLayer({ id: 'night-tint', type: 'fill', source: 'night', paint: { 'fill-color': '#0c1636', 'fill-opacity': 0 } }, 'route-bed');
 
+  try { pois.addLayers(map); } catch (e) { console.warn(e); }
   map.addLayer(trainLayer);
   updateSky();
   window.railverseLoaded = true;
@@ -349,7 +363,7 @@ function tick(now) {
   trainLayer.setState(state.distance, state.dir, state.speed);
   const focus = route.pointAt(state.distance - state.dir * trainLayer.trainLength * 0.25);
   const head = route.pointAt(state.distance);
-  camera.update(focus, (head.bearing + (state.dir < 0 ? 180 : 0)) % 360, dt);
+  camera.update(focus, (head.bearing + (state.dir < 0 ? 180 : 0)) % 360, dt, head);
   map.triggerRepaint();
   updateSunGlow();
   quality.sample(dt);
@@ -456,6 +470,9 @@ function updateStatus() {
   selectSegment('segSky', skyTheme);
   selectSegment('segCam', camera.mode);
   selectSegment('segQuality', quality.locked ? String(quality.level) : 'auto');
+  selectSegment('segModel', modelId);
+  selectSegment('segTrain', timetable.train?.id ?? '');
+  selectSegment('segOffline', offlineLevel);
 }
 
 // ปุ่มแถบเครื่องมือ: เปลี่ยนไอคอน (SVG symbol) และคำอธิบาย
@@ -492,7 +509,47 @@ function updateHud() {
   const src = route.sourceAt(state.distance);
   $('trackSrc').textContent = { osm: 'รางจริง OSM', estimated: 'ช่วงนี้เป็นเส้นประมาณ', demo: 'เส้นทางจำลอง' }[src];
   $('trackSrc').className = `src ${src}`;
+  updateTripFeatures(v);
   renderTimeline();
+}
+
+// เตือนสถานี / ตารางเวลา / จุดน่าสนใจ / บันทึกทริป — เรียกทุก 0.25 วินาทีพร้อมกล่องข้อมูล
+let elevTimer = 0;
+function updateTripFeatures(v) {
+  const rate = v * (state.mode === 'sim' ? (sim.paused ? 0 : sim.multiplier) : 1); // ม./วินาที ตามเวลาจริง
+  const chips = [];
+  const di = dest.update(state.distance, state.dir, rate);
+  if (di) {
+    chips.push(di.ahead < -300
+      ? `<span class="chip2 dest">🔔 ผ่าน${di.station.th}แล้ว</span>`
+      : `<span class="chip2 dest">🔔 ${di.station.th} · ${fmtKm(Math.max(0, di.ahead))}${Number.isFinite(di.eta) ? ` · ~${fmtDur(di.eta)}` : ''}</span>`);
+  }
+  if (timetable.train) {
+    if (state.mode === 'gps') {
+      const late = timetable.delay(state.distance, clock());
+      if (late != null) {
+        const m = Math.round(late);
+        chips.push(Math.abs(m) <= 2
+          ? `<span class="chip2 early">🕒 ${timetable.train.name} · ตรงเวลา</span>`
+          : `<span class="chip2 ${m > 0 ? 'late' : 'early'}">🕒 ${timetable.train.name} · ${m > 0 ? 'ช้า' : 'เร็ว'} ${fmtDur(Math.abs(m) * 60)}</span>`);
+      }
+    } else {
+      chips.push(`<span class="chip2">🕒 ${timetable.train.name} · เปิด GPS เพื่อเทียบเวลา</span>`);
+    }
+  }
+  const box = document.getElementById('tripChips');
+  if (box) {
+    const html = chips.join('');
+    if (box.innerHTML !== html) box.innerHTML = html;
+    box.hidden = !chips.length;
+  }
+  pois.update(state.distance, state.dir);
+  if (rate > 0.5) triplog.update(state.distance, state.dir, v, state.mode, Date.now());
+  elevTimer += 0.25;
+  if ($('hud').classList.contains('open') && elevTimer >= 1) {
+    elevTimer = 0;
+    elev.render(document.getElementById('elev'), state.distance, state.dir, route.stations);
+  }
 }
 
 // ---------- ปุ่ม ----------
@@ -514,6 +571,7 @@ $('btnDir').onclick = () => sim.reverse();
 // ---------- แผ่นตั้งค่า ----------
 function openSettings(show) {
   if (show) $('hud').classList.remove('open'); // เก็บรายชื่อสถานีก่อนเปิดตั้งค่า
+  if (show) { triplog.save(); renderTrips(); updateOfflineUI(); unlockAudio(); }
   $('settings').classList.toggle('show', show);
   $('scrim').classList.toggle('show', show);
   $('settings').setAttribute?.('aria-hidden', show ? 'false' : 'true');
@@ -539,6 +597,87 @@ onSegment('segSky', (v) => setSkyTheme(v));
     onSegment('segRoute', (v) => { if (v !== route.def.id) switchRoute(v, { gpsOn: state.mode === 'gps' }); });
   }
 }
+// รุ่นรถไฟ
+{
+  const seg = document.getElementById('segModel');
+  if (seg) {
+    seg.innerHTML = Object.entries(TRAIN_MODELS).map(([id, m]) => `<button data-v="${id}">${m.short || m.name}</button>`).join('');
+    onSegment('segModel', (v) => {
+      modelId = v;
+      trainLayer.setModel(v);
+      try { localStorage.setItem('railverse.model', v); } catch { /* โหมดส่วนตัว */ }
+    });
+  }
+}
+// ขบวนรถตามตารางเวลา
+{
+  const seg = document.getElementById('segTrain');
+  if (seg) {
+    seg.innerHTML = '<button data-v="">ไม่ใช้</button>' + timetable.trains.map((t) => `<button data-v="${t.id}">${t.id}</button>`).join('');
+    if (!timetable.trains.length) seg.innerHTML = '<button data-v="" disabled>ยังไม่มีตารางของสายนี้</button>';
+    onSegment('segTrain', (v) => { timetable.select(v || null); timelineKey = ''; updateHud(); });
+  }
+}
+// แผนที่ออฟไลน์ทั้งสาย
+let offlineLevel = 'light';
+function updateOfflineUI() {
+  const btn = document.getElementById('btnOffline');
+  if (!btn) return;
+  const est = offline.estimate(offlineLevel);
+  $('offlineVal').textContent = offline.info ? `✓ โหลดแล้ว ${offline.info.tiles.toLocaleString()} แผ่น` : '';
+  if (offline.running) return;
+  btn.classList.toggle('danger', false);
+  btn.textContent = offline.info && offline.info.level === offlineLevel
+    ? 'ลบแผนที่ที่โหลดไว้'
+    : `ดาวน์โหลดแผนที่ทั้งสาย (~${est.mb} MB)`;
+  btn.classList.toggle('danger', !!(offline.info && offline.info.level === offlineLevel));
+  $('offlineNote').textContent = `${route.def.short}: ภาพดาวเทียม ${est.tiles.toLocaleString()} แผ่น · ควรใช้ Wi-Fi และเปิดแอปค้างไว้จนเสร็จ`;
+}
+onSegment('segOffline', (v) => { offlineLevel = v; updateOfflineUI(); });
+document.getElementById('btnOffline')?.addEventListener('click', async () => {
+  const btn = document.getElementById('btnOffline');
+  if (offline.running) { offline.cancel(); return; }
+  if (offline.info && offline.info.level === offlineLevel) {
+    await offline.remove();
+    toast('ลบแผนที่ออฟไลน์ของสายนี้แล้ว', 3000);
+    updateOfflineUI();
+    return;
+  }
+  const bar = document.getElementById('dlBar');
+  bar.hidden = false;
+  btn.textContent = 'กำลังดาวน์โหลด… (แตะเพื่อหยุด)';
+  const r = await offline.download(offlineLevel, (done, total) => {
+    $('dlFill').style.width = `${((done / total) * 100).toFixed(1)}%`;
+    btn.textContent = `กำลังดาวน์โหลด ${Math.round((done / total) * 100)}% (แตะเพื่อหยุด)`;
+  });
+  bar.hidden = true;
+  toast(r.aborted ? 'หยุดดาวน์โหลดแล้ว — ส่วนที่โหลดไว้ยังใช้ได้' : `✓ โหลดแผนที่${route.def.short}เสร็จแล้ว${r.failed ? ` (ขาด ${r.failed} แผ่น)` : ''} ใช้ได้แม้ไม่มีสัญญาณ`, 5000);
+  updateOfflineUI();
+});
+// ประวัติทริป
+function renderTrips() {
+  const ul = document.getElementById('tripList');
+  if (!ul) return;
+  const list = TripLog.list();
+  if (!list.length) { ul.innerHTML = '<li class="empty">ยังไม่มีทริป — เปิด GPS ขณะนั่งรถไฟ หรือปล่อยโหมดจำลองวิ่งสักพัก</li>'; return; }
+  ul.innerHTML = list.slice(0, 8).map((t) => `<li data-id="${t.id}">
+      <div class="t-main"><div class="t-title">${t.from} → ${t.to}</div>
+      <div class="t-sub">${new Date(t.start).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} · ${t.km.toFixed(t.km < 100 ? 1 : 0)} กม. · ${fmtDur((t.end - t.start) / 1000)} · สูงสุด ${t.maxKmh} กม./ชม.${t.mode === 'gps' ? ' · GPS' : ' · จำลอง'}</div></div>
+      <button data-act="share">แชร์</button><button data-act="del" aria-label="ลบ">✕</button></li>`).join('');
+}
+document.getElementById('tripList')?.addEventListener('click', async (e) => {
+  const b = e.target.closest?.('button');
+  const id = b?.closest('li')?.dataset.id;
+  if (!id) return;
+  const trip = TripLog.list().find((t) => t.id === id);
+  if (b.dataset.act === 'del') { TripLog.remove(id); renderTrips(); return; }
+  if (!trip) return;
+  const r = trip.route === route.def.id ? route : new Route(ROUTES.find((x) => x.id === trip.route) || route.def);
+  b.textContent = '…';
+  try { await shareTrip(trip, r); } finally { b.textContent = 'แชร์'; }
+});
+addEventListener('pagehide', () => triplog.save());
+document.addEventListener('visibilitychange', () => { if (document.hidden) triplog.save(); });
 onSegment('segQuality', (v) => {
   quality.locked = v !== 'auto';
   if (quality.locked) quality.level = +v;
@@ -563,6 +702,8 @@ function toggleSheet() {
   $('hud').classList.toggle('open');
   timelineNext = null;
   renderTimeline();
+  elevTimer = 1;
+  if ($('hud').classList.contains('open')) elev.render(document.getElementById('elev'), state.distance, state.dir, route.stations);
   bounce(document.getElementById('hud'));
 }
 document.querySelector('.next')?.addEventListener('click', () => {
@@ -594,20 +735,27 @@ function renderTimeline() {
   const next = route.nextStation(state.distance, state.dir);
   const v = state.speed > 3 ? state.speed : route.def.cruiseKmh / 3.6;
   const now = clock();
+  const late = state.mode === 'gps' && timetable.train ? timetable.delay(state.distance, now) : null;
   const rows = list.map((s) => {
     const ahead = (s.d - state.distance) * state.dir;
     const passed = ahead < -30;
     let meta = '';
+    const sched = timetable.train?.times[s.en];
     if (!passed) {
       const eta = new Date(now.getTime() + (Math.max(0, ahead) / v) * 1000);
       meta = `${fmtKm(Math.max(0, ahead))} · ${eta.getHours().toString().padStart(2, '0')}:${eta.getMinutes().toString().padStart(2, '0')}`;
-    }
-    return { cls: passed ? 'passed' : s === next ? 'next' : '', name: s.th, meta };
+      if (sched && late != null) {
+        const exp = toMinutes(sched) + late;
+        meta = `${fmtKm(Math.max(0, ahead))} · ตาราง ${sched} → <span class="${late > 2 ? 'late' : 'early'}">${hhmm(exp)}</span>`;
+      } else if (sched) meta = `${fmtKm(Math.max(0, ahead))} · ตาราง ${sched}`;
+    } else if (sched) meta = `ตาราง ${sched}`;
+    const cls = [passed ? 'passed' : s === next ? 'next' : '', dest.dest === s ? 'dest' : ''].join(' ').trim();
+    return { cls, name: s.th, meta, en: s.en };
   });
   const key = JSON.stringify(rows);
   if (key === timelineKey) return; // ไม่เปลี่ยน = ไม่ต้องวาดใหม่
   timelineKey = key;
-  el.innerHTML = rows.map((r) => `<li class="${r.cls}"><span class="dot"></span><span class="name">${r.name}</span><span class="meta">${r.meta}</span></li>`).join('');
+  el.innerHTML = rows.map((r) => `<li class="${r.cls}" data-en="${r.en}"><span class="dot"></span><span class="name">${r.name} <span class="bell">🔔</span></span><span class="meta">${r.meta}</span></li>`).join('');
   // เลื่อนไปที่สถานีถัดไปเฉพาะตอนเปิดการ์ดหรือเมื่อสถานีถัดไปเปลี่ยน (ไม่แย่งการเลื่อนของผู้ใช้)
   if (next !== timelineNext) {
     timelineNext = next;
@@ -616,6 +764,16 @@ function renderTimeline() {
   }
 }
 let timelineNext = null;
+const toMinutes = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+// แตะสถานีในรายการ = ตั้ง/ยกเลิกการเตือนก่อนถึง
+document.getElementById('timeline')?.addEventListener('click', (e) => {
+  const li = e.target.closest?.('li[data-en]');
+  if (!li) return;
+  dest.toggle(li.dataset.en);
+  timelineKey = '';
+  renderTimeline();
+  updateHud();
+});
 setTimeout(() => $('hint').classList.add('fade'), 6000);
 
 updateStatus();
@@ -624,4 +782,4 @@ if (params.get('mode') === 'gps') setMode('gps');
 rafId = requestAnimationFrame(frame);
 
 // สำหรับทดสอบผ่านคอนโซล
-window.railverse = { VERSION, state, route, map, sim, gps, camera, trainLayer, quality, getSun: () => sun, getTerrain: () => terrain };
+window.railverse = { dest, timetable, pois, elev, triplog, offline, VERSION, state, route, map, sim, gps, camera, trainLayer, quality, getSun: () => sun, getTerrain: () => terrain };

@@ -3,11 +3,11 @@
 //   ไฟล์ของแอป (js/css/ข้อมูลราง) : ใช้ฉบับที่เก็บไว้ทันที แล้วอัปเดตเบื้องหลัง (ไฟล์มีเลขเวอร์ชันใน URL)
 //   ไลบรารีจาก CDN               : เก็บถาวร (URL มีเลขเวอร์ชันแน่นอน)
 //   ภาพแผนที่/ดาวเทียม/ความสูง    : เก็บไว้ใช้ซ้ำ จำกัดจำนวน (ลบอันเก่าสุดก่อน) — ช่วยตอนรถไฟวิ่งผ่านจุดที่ไม่มีสัญญาณ
-const VERSION = 'rv-0.13.4';
+const VERSION = 'rv-0.14.0';
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const TILES = 'rv-tiles'; // แผนที่ไม่ผูกกับเวอร์ชันแอป
-const MAX_TILES = 3000;
+const MAX_TILES = 4000;
 
 const PRECACHE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 const TILE_HOSTS = ['server.arcgisonline.com', 'tiles.openfreemap.org', 's3.amazonaws.com', 'basemaps.cartocdn.com', 'tiles.basemaps.cartocdn.com'];
@@ -45,7 +45,8 @@ async function networkFirst(req, cacheName) {
 
 async function cacheFirst(req, cacheName, { trim = false } = {}) {
   const c = await caches.open(cacheName);
-  const hit = await c.match(req);
+  // ค้นทุกแคช รวมแผนที่ที่ดาวน์โหลดไว้ทั้งสาย (railverse-offline-<สาย>)
+  const hit = await caches.match(req);
   if (hit) return hit;
   const res = await fetch(req);
   if (res.ok) {
@@ -74,4 +75,9 @@ self.addEventListener('fetch', (e) => {
     if (/\.(json)$|\/styles\/|\/fonts\/|sprite/.test(url.pathname)) return e.respondWith(staleWhileRevalidate(req, TILES));
     return e.respondWith(cacheFirst(req, TILES, { trim: true }));
   }
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow('./'))));
 });

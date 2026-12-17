@@ -126,20 +126,22 @@ class Livery {
   }
 }
 
-function coachLivery(len, height, b) {
+function coachLivery(len, height, b, S) {
   const L = new Livery(len, height, b);
-  L.rect(0, len, 0, height, L.grad(0, height, [[0, '#f4f6f8'], [0.7, '#e3e7eb'], [1, '#cdd3d9']]));
-  L.rect(0, len, 0, 0.22, '#8d949c'); // ขอบล่างสเตนเลส
-  L.rect(0, len, 0.3, 0.48, '#1f3f86'); // แถบน้ำเงินล่าง
-  L.rect(0, len, 0.55, 0.6, '#c8202f'); // เส้นแดง
-  L.rect(0, len, 0.92, 1.98, '#1b2a50'); // แถบหน้าต่าง
-  L.rect(0, len, 2.04, 2.08, '#c8202f');
+  const c = S.coach;
+  L.rect(0, len, 0, height, L.grad(0, height, [[0, c.body[0]], [0.7, c.body[1]], [1, c.body[2]]]));
+  if (c.lower) L.rect(0, len, 0, c.lower[1], c.lower[0]); // ครึ่งล่างสีทึบ (ลายรุ่นเก่า)
+  L.rect(0, len, 0, 0.22, c.skirt); // ขอบล่าง
+  L.rect(0, len, 0.3, 0.48, c.stripe); // แถบล่าง
+  L.rect(0, len, 0.55, 0.6, c.line); // เส้นเล็ก
+  L.rect(0, len, 0.92, 1.98, c.band); // แถบหน้าต่าง
+  L.rect(0, len, 2.04, 2.08, c.line);
   // รอยต่อแผ่นเหล็ก
   for (let y = 2.4; y < len - 2; y += 2.1) L.line(y, 0.24, y, 0.9, 'rgba(110,120,130,0.35)', 2);
   for (let y = 2.4; y < len - 2; y += 2.1) L.line(y, 2.1, y, height - 0.3, 'rgba(110,120,130,0.3)', 2);
   // ประตูทั้งสองปลาย + บันได + ราวจับ
   for (const [d0, d1] of [[0.5, 1.45], [len - 1.45, len - 0.5]]) {
-    L.rect(d0, d1, 0.06, 2.25, L.grad(0.06, 2.25, [[0, '#eceff2'], [1, '#d4d9de']]));
+    L.rect(d0, d1, 0.06, 2.25, L.grad(0.06, 2.25, [[0, c.door[0]], [1, c.door[1]]]));
     L.outline(d0, d1, 0.06, 2.25, '#7c858f', 3, 4);
     L.line((d0 + d1) / 2, 0.06, (d0 + d1) / 2, 2.25, 'rgba(90,100,110,0.6)', 2);
     L.window(d0 + 0.14, (d0 + d1) / 2 - 0.06, 1.25, 1.9, 6, false);
@@ -161,26 +163,28 @@ function coachLivery(len, height, b) {
   return L;
 }
 
-function locoLivery(len, height, b, cab) {
+function locoLivery(len, height, b, cab, S) {
   const L = new Livery(len, height, b);
-  L.rect(0, len, 0, height, L.grad(0, height, [[0, '#2f62b4'], [0.55, '#1f4a95'], [1, '#13306a']]));
-  L.rect(0, len, 0, 0.2, '#0c1b3d');
-  L.rect(0, len, 0.25, 0.55, '#f2b705'); // แถบเหลือง
-  L.rect(0, len, 0.62, 0.68, '#ffffff');
-  L.rect(0, len, 2.42, 2.47, '#ffffff');
+  const c = S.loco;
+  L.rect(0, len, 0, height, L.grad(0, height, [[0, c.body[0]], [0.55, c.body[1]], [1, c.body[2]]]));
+  if (c.upper) L.rect(0, len, c.upper[1], height, c.upper[0]); // ครึ่งบนสีครีม (ลายรุ่นเก่า)
+  L.rect(0, len, 0, 0.2, c.skirt);
+  L.rect(0, len, 0.25, 0.55, c.stripe); // แถบหลัก
+  L.rect(0, len, 0.62, 0.68, c.line);
+  L.rect(0, len, 2.42, 2.47, c.line);
   // ตะแกรงระบายอากาศช่วงกลาง
   L.louver(cab + 1.0, len / 2 - 0.35, 0.95, 1.95);
   L.louver(len / 2 + 0.35, len - cab - 1.0, 0.95, 1.95);
   // ห้องคนขับทั้งสองปลาย: ประตู, หน้าต่างข้าง, ราวจับ, เลขรถ
   for (const end of [0, 1]) {
     const dy0 = end ? len - cab + 0.05 : cab - 0.75;
-    L.outline(dy0, dy0 + 0.7, 0.1, 2.3, '#0a1836', 3, 6);
+    L.outline(dy0, dy0 + 0.7, 0.1, 2.3, c.skirt, 3, 6);
     L.window(dy0 + 0.12, dy0 + 0.58, 1.6, 2.15, 6, false);
     const wy = end ? len - 1.55 : 0.75;
     L.window(wy, wy + 0.8, 1.75, 2.32, 8);
     for (const hy of [dy0 - 0.08, dy0 + 0.78]) L.line(hy, 0.3, hy, 1.9, '#d0d4d8', 4);
     L.rect(end ? len - 1.6 : 0.7, end ? len - 0.7 : 1.6, 1.25, 1.5, '#ffffff');
-    L.text('4521', end ? len - 1.15 : 1.15, 1.375, 0.2, '#13306a');
+    L.text(S.number, end ? len - 1.15 : 1.15, 1.375, 0.2, c.skirt);
   }
   L.rect(0, len, height - 0.3, height, L.grad(height - 0.3, height, [[0, 'rgba(0,0,0,0.22)'], [1, 'rgba(0,0,0,0)']]));
   return L;
@@ -232,6 +236,40 @@ export const MAT = {
   headlamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 2.5, roughness: 0.1 }),
   marker: new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2a1a, emissiveIntensity: 1.5, roughness: 0.2 }),
 };
+// ลายสีของแต่ละรุ่น (ใช้กับโมเดลที่สร้างด้วยโค้ด)
+export const LIVERIES = {
+  cnr: {
+    number: '4521',
+    coach: { body: ['#f4f6f8', '#e3e7eb', '#cdd3d9'], skirt: '#8d949c', stripe: '#1f3f86', line: '#c8202f', band: '#1b2a50', door: ['#eceff2', '#d4d9de'] },
+    loco: { body: ['#2f62b4', '#1f4a95', '#13306a'], skirt: '#0c1b3d', stripe: '#f2b705', line: '#ffffff' },
+    coachBody: 0xe6e9ed, locoBody: 0x1d4690,
+  },
+  classic: {
+    number: '4103',
+    coach: { body: ['#f1e6c8', '#e7d9b4', '#d6c597'], lower: ['#9b1f24', 0.9], skirt: '#4a1214', stripe: '#b8282d', line: '#f1e6c8', band: '#3a2a1c', door: ['#efe3c3', '#d9c9a0'] },
+    loco: { body: ['#d8452b', '#c23a24', '#9e2c1b'], upper: ['#efe3c3', 2.45], skirt: '#3b1610', stripe: '#f2b705', line: '#efe3c3' },
+    coachBody: 0xe2d4ad, locoBody: 0xb8371f,
+  },
+  sleeper: {
+    number: '5201',
+    coach: { body: ['#203c7a', '#1a3268', '#132650'], skirt: '#0c1734', stripe: '#f0e6cc', line: '#f2b705', band: '#e9e2cf', door: ['#2a4688', '#1c3470'] },
+    loco: { body: ['#f0a12a', '#e08a1c', '#b86a12'], upper: ['#f5efe0', 2.45], skirt: '#3a2408', stripe: '#1f3f86', line: '#ffffff' },
+    coachBody: 0x1b3168, locoBody: 0xd9861d,
+  },
+};
+const styleCache = new Map();
+function liveryStyle(id) {
+  const key = LIVERIES[id] ? id : 'cnr';
+  if (!styleCache.has(key)) {
+    const L = LIVERIES[key];
+    styleCache.set(key, {
+      ...L,
+      coachMat: key === 'cnr' ? MAT.coachBody : std({ color: L.coachBody, roughness: 0.5, metalness: 0.08, envMapIntensity: 0.6 }),
+      locoMat: key === 'cnr' ? MAT.locoBody : std({ color: L.locoBody, roughness: 0.42, metalness: 0.12, envMapIntensity: 0.7 }),
+    });
+  }
+  return styleCache.get(key);
+}
 let texturesReady = false;
 function ensureTextures() {
   if (texturesReady) return;
@@ -298,12 +336,12 @@ function bogie(parts, y) {
   }
 }
 
-function coachParts(len) {
+function coachParts(len, S) {
   const parts = [], half = len / 2, top = 4.05, b = 0.26;
   const P = (geo, mat) => parts.push([geo, mat]);
-  const livery = coachLivery(len, top - FLOOR, b);
+  const livery = coachLivery(len, top - FLOOR, b, S);
   // ตัวรถ: [ผิวด้านข้างมีลาย, ส่วนที่เหลือสีรถ]
-  P(bodyFromProfile([[-half, FLOOR], [half, FLOOR], [half, top], [-half, top]], WIDTH, b), [livery.material(-half + b, FLOOR + b), MAT.coachBody]);
+  P(bodyFromProfile([[-half, FLOOR], [half, FLOOR], [half, top], [-half, top]], WIDTH, b), [livery.material(-half + b, FLOOR + b), S.coachMat]);
   // หลังคาลอน + เครื่องปรับอากาศ + ช่องระบาย
   P(rbox(2.45, len - 1.0, 0.12, 0.05, 0, 0, top + 0.02), MAT.roof);
   for (const ay of [-half + 3.2, half - 3.2]) P(rbox(1.6, 2.6, 0.4, 0.12, 0, ay, top + 0.24), MAT.ac);
@@ -324,16 +362,16 @@ function coachParts(len) {
   return parts;
 }
 
-function locoParts(len) {
+function locoParts(len, S) {
   const parts = [], half = len / 2, top = 4.1, cab = 2.4, b = 0.22;
   const P = (geo, mat) => parts.push([geo, mat]);
-  const livery = locoLivery(len, top - FLOOR, b, cab);
+  const livery = locoLivery(len, top - FLOOR, b, cab, S);
   // ตัวรถ: ห้องคนขับทั้งสองปลาย หน้าลาด
   const nose = [
     [-half + 0.25, FLOOR], [half - 0.25, FLOOR], [half, FLOOR + 0.5], [half, 2.75], [half - 0.75, top],
     [-half + 0.75, top], [-half, 2.75], [-half, FLOOR + 0.5],
   ];
-  P(bodyFromProfile(nose, WIDTH, b), [livery.material(-half + b, FLOOR + b), MAT.locoBody]);
+  P(bodyFromProfile(nose, WIDTH, b), [livery.material(-half + b, FLOOR + b), S.locoMat]);
   for (const s of [-1, 1]) {
     // กระจกหน้าเอียงตามความลาดของหัวรถ (แบ่งสองบาน มีเสากลาง)
     const yb = s * (half + 0.012), yt = s * (half - 0.75 + 0.012);
@@ -453,13 +491,14 @@ export class TrainModelLoader {
       }
     }
     ensureTextures();
-    const loco = build(locoParts(def.loco?.length ?? 16));
-    const coach = build(coachParts(def.coach?.length ?? 20));
+    const S = liveryStyle(def.style);
+    const loco = build(locoParts(def.loco?.length ?? 16, S));
+    const coach = build(coachParts(def.coach?.length ?? 20, S));
     return { loco, coach, def, kind: 'procedural' };
   }
 
   static dispose(object) {
-    const shared = new Set(Object.values(MAT));
+    const shared = new Set([...Object.values(MAT), ...[...styleCache.values()].flatMap((v) => [v.coachMat, v.locoMat])]);
     object.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       for (const m of [].concat(o.material || [])) {

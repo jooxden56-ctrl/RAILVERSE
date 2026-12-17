@@ -10,9 +10,9 @@
 // แสง: ดวงอาทิตย์ (ทิศและสีตามเวลาจริง) + เงาของรถไฟบนพื้น + แสงท้องฟ้า + เงาสะท้อนท้องฟ้าบนตัวรถ
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.13.4';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.13.4';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.13.4';
+import { TrainModelLoader } from './model-loader.js?v=0.14.0';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.14.0';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.14.0';
 
 const maplibregl = window.maplibregl;
 const PROFILE_STEP = 40; // ระยะห่างจุดอ่านความสูงตามราง (ม.)
@@ -170,8 +170,23 @@ export class TrainLayer {
     this.renderer.toneMappingExposure = 1.05;
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
 
+    this.loadModel();
+  }
+
+  // เปลี่ยนรุ่นรถไฟขณะใช้งาน (ความยาวตู้เท่าเดิม จึงไม่ต้องคำนวณตำแหน่งใหม่)
+  setModel(id) {
+    const def = TRAIN_MODELS[id];
+    if (!def || def === this.modelDef) return;
+    this.modelDef = def;
+    if (this.renderer) this.loadModel();
+  }
+
+  loadModel() {
+    const map = this.map;
+    const token = (this._loadToken = (this._loadToken || 0) + 1);
     new TrainModelLoader().load(this.modelDef).then(({ loco, coach, kind }) => {
-      if (!this.scene) return; // layer ถูกถอดไปแล้ว
+      if (!this.scene || token !== this._loadToken) return; // layer ถูกถอดไปแล้ว / มีการเปลี่ยนรุ่นซ้อน
+      for (const car of this.cars || []) { this.world.remove(car); TrainModelLoader.dispose(car); }
       this.modelKind = kind;
       this.cars = this.layout.map((_, i) => {
         const src = i === 0 ? loco : coach;

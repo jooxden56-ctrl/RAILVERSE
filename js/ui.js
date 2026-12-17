@@ -152,8 +152,9 @@ function draggableSheet(sheet, onToggle) {
 }
 
 // ---------- ปุ่มแบ่งช่อง: แก้วเลื่อนตามตัวเลือก ----------
-function segmentThumbs() {
+export function segmentThumbs() {
   document.querySelectorAll('.segmented').forEach((seg) => {
+    if (seg.querySelector('.thumb')) return;
     const thumb = document.createElement('span');
     thumb.className = 'thumb';
     seg.prepend(thumb);
@@ -162,7 +163,8 @@ function segmentThumbs() {
       thumb.style.opacity = sel ? 1 : 0;
       if (!sel) return;
       thumb.style.width = `${sel.offsetWidth}px`;
-      thumb.style.transform = `translateX(${sel.offsetLeft}px)`;
+      thumb.style.height = `${sel.offsetHeight}px`;
+      thumb.style.transform = `translate(${sel.offsetLeft}px, ${sel.offsetTop - 3}px)`; // รองรับปุ่มหลายแถว
     };
     new MutationObserver(sync).observe(seg, { subtree: true, attributes: true, attributeFilter: ['class'] });
     window.addEventListener('resize', sync);
