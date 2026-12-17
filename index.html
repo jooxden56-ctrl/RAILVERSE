@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>RAILVERSE — จำลองการเดินทางด้วยรถไฟ</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- แถบบน: ชื่อเส้นทาง + สถานะ -->
+  <header class="topbar">
+    <div class="brand">RAIL<span>VERSE</span></div>
+    <div class="route-name" id="routeName">—</div>
+    <div class="status" id="status"><i class="dot"></i><span>โหมดจำลอง</span></div>
+  </header>
+
+  <!-- กล่องข้อมูลการเดินทาง -->
+  <section class="hud" id="hud">
+    <div class="hud-row">
+      <div class="stat big">
+        <div class="label">ความเร็ว</div>
+        <div class="value"><span id="speed">0</span><small> กม./ชม.</small></div>
+      </div>
+      <div class="stat">
+        <div class="label">สถานีถัดไป</div>
+        <div class="value" id="nextStation">—</div>
+        <div class="sub" id="nextInfo">—</div>
+      </div>
+    </div>
+    <div class="progress">
+      <div class="bar"><div class="fill" id="progressFill"></div></div>
+      <div class="ends"><span id="fromName">—</span><span id="progressText">0%</span><span id="toName">—</span></div>
+    </div>
+    <div class="warn hidden" id="warn"></div>
+  </section>
+
+  <!-- ปุ่มควบคุม -->
+  <nav class="controls">
+    <button id="btnMode" class="pill">📍 ใช้ GPS จริง</button>
+    <button id="btnCam" class="pill">🎥 มุมกล้อง: ตามหลัง</button>
+    <button id="btnSpeed" class="pill">⏩ x60</button>
+    <button id="btnDir" class="pill">🔁 สลับทิศ</button>
+    <button id="btnFollow" class="pill hidden">🎯 กลับมาติดตาม</button>
+  </nav>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <div>กำลังโหลดแผนที่และโมเดลรถไฟ…</div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
