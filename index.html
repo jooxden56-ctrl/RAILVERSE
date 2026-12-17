@@ -157,7 +157,7 @@
       $('btnSettings').onclick = function () { $('hud').classList.remove('open'); $('settings').classList.add('show'); $('scrim').classList.add('show'); };
       $('scrim').onclick = $('btnSettingsClose').onclick = function () { $('settings').classList.remove('show'); $('scrim').classList.remove('show'); };
       document.querySelectorAll('.segmented').forEach(function (seg) {
-        seg.querySelector('button').classList.add('sel');
+        var first = seg.querySelector('button'); if (first) first.classList.add('sel');
         seg.querySelectorAll('button').forEach(function (b) { b.onclick = function () { seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('sel', x === b); }); }; });
       });
       $('glassSlider').oninput = function () { document.documentElement.style.setProperty('--tint', this.value / 100); };
