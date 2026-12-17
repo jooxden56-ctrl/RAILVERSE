@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=0.8.0" />
+  <link rel="stylesheet" href="css/style.css?v=0.9.0" />
   <script type="importmap">
     {
       "imports": {
@@ -106,8 +106,8 @@
       </div>
     </div>
     <div class="group">
-      <div class="glabel">Liquid Glass <span class="gval" id="glassVal">ค่าเริ่มต้น</span></div>
-      <input type="range" id="glassSlider" min="0" max="100" value="55" aria-label="ความใสของกระจก" />
+      <div class="glabel">Liquid Glass <span class="gval" id="glassVal">แก้วใส</span></div>
+      <input type="range" id="glassSlider" min="0" max="100" value="20" aria-label="ความใสของกระจก" />
       <div class="slider-ends"><span>ใสขึ้น</span><span>ทึบขึ้น</span></div>
     </div>
     <div class="group">
@@ -128,17 +128,37 @@
     function railverseFail(msg) {
       var el = document.getElementById('loading');
       if (!el || window.railverseLoaded) return;
-      if (/uipreview/.test(location.search)) { el.classList.add('done'); return; } // ดูหน้าตา UI บนเครื่องที่ไม่มี WebGL
+      if (/uipreview/.test(location.search)) { el.classList.add('done'); railversePreview(); return; } // ดูหน้าตา UI บนเครื่องที่ไม่มี WebGL
       el.classList.remove('done');
       el.innerHTML = '<div style="padding:24px;text-align:center;line-height:1.6">โหลดไม่สำเร็จ 😢<br><small style="opacity:.7;word-break:break-all">' +
         String(msg).replace(/</g, '&lt;') + '</small></div>';
+    }
+    // โหมดดู UI อย่างเดียว (ไม่มีแผนที่): เปิดแอนิเมชันและปุ่มตั้งค่าให้ลองกดได้
+    var railversePreviewed = false;
+    function railversePreview() {
+      if (railversePreviewed) return; railversePreviewed = true;
+      var $ = function (id) { return document.getElementById(id); };
+      import('./js/ui.js?v=0.9.0').then(function (m) {
+        m.initUI({ mapEl: $('map'), onToggleSheet: function () { $('hud').classList.toggle('open'); m.bounce($('hud')); } });
+      });
+      $('timeline').innerHTML = ['กรุงเทพอภิวัฒน์', 'ดอนเมือง', 'รังสิต', 'อยุธยา', 'ชุมทางบ้านภาชี'].map(function (n, i) {
+        return '<li class="' + (i < 1 ? 'passed' : i === 1 ? 'next' : '') + '"><span class="dot"></span><span class="name">' + n + '</span><span class="meta">' + (i ? (i * 12) + ' กม.' : '') + '</span></li>';
+      }).join('');
+      $('btnSettings').onclick = function () { $('settings').classList.add('show'); $('scrim').classList.add('show'); };
+      $('scrim').onclick = $('btnSettingsClose').onclick = function () { $('settings').classList.remove('show'); $('scrim').classList.remove('show'); };
+      document.querySelectorAll('.segmented').forEach(function (seg) {
+        seg.querySelector('button').classList.add('sel');
+        seg.querySelectorAll('button').forEach(function (b) { b.onclick = function () { seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('sel', x === b); }); }; });
+      });
+      $('glassSlider').oninput = function () { document.documentElement.style.setProperty('--tint', this.value / 100); };
+      $('speed').textContent = '87'; $('nextStation').textContent = 'ดอนเมือง'; $('nextInfo').textContent = 'อีก 4.2 กม. · ~3 นาที';
     }
     window.addEventListener('error', function (e) { if (e.message === 'Script error.' && !e.error) return; railverseFail(e.message || (e.target && e.target.src) || 'error'); });
     window.addEventListener('unhandledrejection', function (e) { railverseFail(e.reason && e.reason.message || e.reason); });
     if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
   </script>
   <script type="module">
-    import('./js/main.js?v=0.8.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
+    import('./js/main.js?v=0.9.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
   </script>
 </body>
 </html>

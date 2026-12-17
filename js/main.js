@@ -1,16 +1,17 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.8.0';
-import { Route } from './geo.js?v=0.8.0';
-import { TrainLayer } from './train/layer.js?v=0.8.0';
-import { TrainAnimationController } from './train/controllers.js?v=0.8.0';
-import { MODEL_SCALE } from './train/models.js?v=0.8.0';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.8.0';
-import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.8.0';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.8.0';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.8.0';
+import { ROUTES } from './routes.js?v=0.9.0';
+import { Route } from './geo.js?v=0.9.0';
+import { TrainLayer } from './train/layer.js?v=0.9.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.9.0';
+import { MODEL_SCALE } from './train/models.js?v=0.9.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.9.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.9.0';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.9.0';
+import { initUI, bounce } from './ui.js?v=0.9.0';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.9.0';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
@@ -466,13 +467,13 @@ onSegment('segQuality', (v) => {
 const glass = $('glassSlider');
 function applyGlass(v) {
   document.documentElement.style.setProperty('--tint', (v / 100).toFixed(2));
-  $('glassVal').textContent = v < 30 ? 'ใส' : v > 75 ? 'ทึบ' : 'ค่าเริ่มต้น';
+  $('glassVal').textContent = v <= 25 ? 'แก้วใส' : v > 70 ? 'ทึบ' : 'กลาง';
 }
-try { glass.value = localStorage.getItem('railverse.glass') ?? glass.value; } catch { /* โหมดส่วนตัว */ }
-applyGlass(+glass.value || 55);
+try { glass.value = localStorage.getItem('railverse.glass2') ?? glass.value; } catch { /* โหมดส่วนตัว */ }
+applyGlass(+glass.value || 20);
 glass.oninput = () => {
   applyGlass(+glass.value);
-  try { localStorage.setItem('railverse.glass', glass.value); } catch { /* โหมดส่วนตัว */ }
+  try { localStorage.setItem('railverse.glass2', glass.value); } catch { /* โหมดส่วนตัว */ }
 };
 
 // ---------- การ์ดการเดินทาง: แตะที่ขีดด้านบนหรือชื่อสถานีเพื่อดูทุกสถานี ----------
@@ -480,9 +481,13 @@ function toggleSheet() {
   $('hud').classList.toggle('open');
   timelineNext = null;
   renderTimeline();
+  bounce(document.getElementById('hud'));
 }
-$('sheetToggle').onclick = toggleSheet;
-document.querySelector('.next')?.addEventListener('click', toggleSheet);
+document.querySelector('.next')?.addEventListener('click', () => {
+  if (Math.abs(+($('hud').dataset?.moved || 0)) < 6) toggleSheet(); // ไม่นับถ้าเป็นการลาก
+});
+// แอนิเมชัน Liquid Glass (แตะที่ขีดด้านบนการ์ดจัดการใน ui.js)
+try { initUI({ mapEl: map.getCanvasContainer(), onToggleSheet: toggleSheet }); } catch (e) { console.warn(e); }
 
 let timelineKey = '';
 function renderTimeline() {

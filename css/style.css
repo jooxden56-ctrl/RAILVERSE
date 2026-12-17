@@ -3,7 +3,7 @@
    --tint (0–1) ปรับจากแถบ "Liquid Glass" ในหน้าตั้งค่า: 0 = ใส, 1 = ทึบ */
 
 :root {
-  --tint: 0.55;
+  --tint: 0.2;
   --text: #ffffff;
   --text-2: rgba(255, 255, 255, 0.72);
   --text-3: rgba(255, 255, 255, 0.5);
@@ -37,31 +37,56 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: radial-gradient(circle, #fffdf6 0 9%, var(--sun, #ffe9c4) 13%, rgba(255, 220, 160, 0.35) 30%, rgba(255, 200, 140, 0) 70%);
 }
 
-/* ---------- วัสดุ Liquid Glass ---------- */
+/* ---------- วัสดุ Liquid Glass (แก้วใส) ----------
+   ชั้นของแก้ว: (1) พื้นหลังเบลอบางๆ + สีเข้มขึ้นตาม --tint  (2) ::before ขอบแก้วหักเหแสง (ไล่สีรอบขอบ)
+   (3) ::after ประกายแสงที่เลื่อนตามนิ้ว (--lx, --ly)  (4) เงาด้านในให้ดูหนาเหมือนแก้ว */
 .glass {
+  --lx: 30%;
+  --ly: 0%;
   position: relative;
+  isolation: isolate;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, calc(0.16 - var(--tint) * 0.08)), rgba(255, 255, 255, 0.02) 60%),
-    rgba(28, 32, 44, calc(0.14 + var(--tint) * 0.62));
-  -webkit-backdrop-filter: blur(calc(10px + var(--tint) * 16px)) saturate(185%) brightness(calc(1.05 - var(--tint) * 0.12));
-  backdrop-filter: blur(calc(10px + var(--tint) * 16px)) saturate(185%) brightness(calc(1.05 - var(--tint) * 0.12));
-  border: 0.5px solid rgba(255, 255, 255, 0.22);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 42%, rgba(255, 255, 255, 0.1)),
+    rgba(18, 22, 32, calc(0.04 + var(--tint) * 0.72));
+  -webkit-backdrop-filter: blur(calc(2px + var(--tint) * 18px)) saturate(200%) brightness(1.1) contrast(1.06);
+  backdrop-filter: blur(calc(2px + var(--tint) * 18px)) saturate(200%) brightness(1.1) contrast(1.06);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    0 10px 30px rgba(0, 0, 0, 0.28),
-    0 2px 6px rgba(0, 0, 0, 0.18);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, calc(0.45 - var(--tint) * 0.35));
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.65),
+    inset 0 -1.5px 1px rgba(255, 255, 255, 0.22),
+    inset 0 0 18px rgba(255, 255, 255, 0.1),
+    inset 0 -14px 24px -18px rgba(255, 255, 255, 0.35),
+    0 12px 32px rgba(0, 0, 0, 0.22),
+    0 2px 6px rgba(0, 0, 0, 0.16);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, calc(0.7 - var(--tint) * 0.5));
 }
-/* ประกายสะท้อนแสงบนกระจก */
+/* ขอบแก้ว: ไล่แสงรอบขอบ เหมือนแสงหักเหผ่านขอบแก้วหนา */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1.3px;
+  background: conic-gradient(from 210deg at 50% 50%,
+    rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.08) 22%, rgba(180, 220, 255, 0.35) 38%,
+    rgba(255, 255, 255, 0.06) 55%, rgba(255, 230, 200, 0.5) 72%, rgba(255, 255, 255, 0.1) 86%, rgba(255, 255, 255, 0.85));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+/* ประกายแสงบนแก้ว: เลื่อนตามนิ้วที่แตะ */
 .glass::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(120% 60% at 20% -10%, rgba(255, 255, 255, 0.22), transparent 55%);
-  mix-blend-mode: soft-light;
+  background:
+    radial-gradient(90% 70% at var(--lx) var(--ly), rgba(255, 255, 255, 0.3), transparent 60%),
+    linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.12) 50%, transparent 60%);
+  mix-blend-mode: overlay;
+  transition: background-position 0.3s;
 }
 .capsule { border-radius: 999px; }
 .round { border-radius: 50%; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; }
@@ -257,3 +282,107 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28p
   .toolbar button:active { transform: scale(0.9); }
   .settings { left: auto; right: 12px; width: 400px; }
 }
+
+
+/* =================== แอนิเมชัน Liquid Glass =================== */
+
+/* ปุ่มกระจก: แตะแล้วยุบ ปล่อยแล้วเด้งแบบเจลลี่ */
+.glass.round:active, .status-pill:active { transform: scale(0.88); }
+@keyframes jelly {
+  0% { transform: scale(0.9, 0.9); }
+  35% { transform: scale(1.12, 0.92); }
+  55% { transform: scale(0.95, 1.06); }
+  75% { transform: scale(1.03, 0.98); }
+  100% { transform: scale(1); }
+}
+.jelly { animation: jelly 0.55s var(--ease); }
+
+/* เลนส์แก้วในแถบเครื่องมือ: ไหลตามนิ้ว ยืดตัวเวลาเคลื่อน */
+.toolbar .lens {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  width: 60px;
+  border-radius: 27px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.12) 60%, rgba(255, 255, 255, 0.18));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(255, 255, 255, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
+  -webkit-backdrop-filter: blur(1px) saturate(220%) brightness(1.15);
+  backdrop-filter: blur(1px) saturate(220%) brightness(1.15);
+  transition: transform 0.45s var(--spring), width 0.45s var(--spring), opacity 0.3s;
+  will-change: transform;
+}
+.toolbar.pressing .lens { opacity: 1; }
+.toolbar.dragging .lens { transition: transform 0.12s linear, width 0.3s var(--spring), opacity 0.2s; }
+.tool { position: relative; z-index: 1; }
+.tool .ico { transition: transform 0.4s var(--spring); }
+.toolbar.pressing .tool.under .ico { transform: scale(1.18) translateY(-1px); }
+@keyframes pop { 0% { transform: scale(0.4) rotate(-20deg); opacity: 0; } 60% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(1); } }
+.tool .ico.pop { animation: pop 0.45s var(--spring); }
+
+/* ลากแผนที่ → UI หดตัวหลบให้ (แบบแถบแท็บ iOS ที่ย่อเวลาเลื่อน) แล้วเด้งกลับเมื่อปล่อย */
+.top, .sheet, .toolbar, .hint { transition: transform 0.6s var(--spring), opacity 0.4s; }
+body.ui-min .toolbar { transform: translateY(10px) scale(0.84); opacity: 0.88; }
+body.ui-min .sheet { transform: translateY(14px) scale(0.93); opacity: 0.9; }
+body.ui-min .top { transform: translateY(-6px) scale(0.92); }
+@media (min-width: 720px) {
+  body.ui-min .toolbar { transform: translateX(-50%) translateY(10px) scale(0.84); }
+}
+
+/* การ์ด: ลากด้วยนิ้ว (ตำแหน่งตามนิ้วตั้งค่าผ่าน --drag) และเด้งเมื่อเปิด/ปิด */
+.sheet { transform: translateY(var(--drag, 0px)) scaleY(var(--stretch, 1)); transform-origin: 50% 100%; }
+.sheet.dragging { transition: none; }
+@keyframes sheetBounce { 0% { transform: scale(1, 0.96); } 45% { transform: scale(0.985, 1.03); } 100% { transform: none; } }
+.sheet.bounce { animation: sheetBounce 0.6s var(--ease); }
+
+/* ชื่อสถานีถัดไปเปลี่ยน → เลื่อนขึ้นแบบนุ่มนวล */
+@keyframes swapIn { from { transform: translateY(60%); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
+.swap { animation: swapIn 0.5s var(--ease); }
+.station, .sub, .label { display: block; }
+
+/* แผ่นตั้งค่า: เด้งออกมาจากปุ่มตั้งค่า (มุมขวาบน) แบบแก้วยืด */
+.settings { transform-origin: calc(100% - 30px) -40vh; transform: scale(0.2) translateY(40px); opacity: 0; filter: blur(8px); pointer-events: none;
+  transition: transform 0.6s var(--spring), opacity 0.35s, filter 0.4s; }
+.settings.show { transform: none; opacity: 1; filter: none; pointer-events: auto; }
+.settings .group { transition: transform 0.6s var(--spring), opacity 0.5s; }
+.settings:not(.show) .group { transform: translateY(16px); opacity: 0; }
+.settings.show .group:nth-child(2) { transition-delay: 0.04s; }
+.settings.show .group:nth-child(3) { transition-delay: 0.08s; }
+.settings.show .group:nth-child(4) { transition-delay: 0.12s; }
+.settings.show .group:nth-child(5) { transition-delay: 0.16s; }
+@media (min-width: 720px) { .settings { transform-origin: calc(100% - 30px) -40vh; } }
+
+/* ปุ่มแบ่งช่อง: แก้วเลื่อนไปยังตัวเลือก */
+.segmented { position: relative; }
+.segmented .thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.16));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7), 0 3px 10px rgba(0, 0, 0, 0.22);
+  transition: transform 0.5s var(--spring), width 0.5s var(--spring);
+  pointer-events: none;
+}
+.segmented button { position: relative; z-index: 1; }
+.segmented button.sel { background: transparent; box-shadow: none; }
+
+/* แถบเลื่อน Liquid Glass: หัวแก้วขยายตอนจับ */
+input[type="range"]::-webkit-slider-thumb { transition: transform 0.35s var(--spring); }
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.35); background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 1px 1px #fff, 0 4px 14px rgba(0, 0, 0, 0.3); }
+
+/* แถบความคืบหน้า: ประกายวิ่งบนแถบ */
+.fill { position: relative; overflow: hidden; }
+.fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); transform: translateX(-100%); animation: shimmer 2.4s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  body.ui-min .toolbar, body.ui-min .sheet, body.ui-min .top { transform: none; }
+}
+
+/* ให้นิ้วลากการ์ด/แถบเครื่องมือได้เอง ไม่ให้เบราว์เซอร์แย่งไปเลื่อนหน้า */
+.sheet, .toolbar, .top { touch-action: none; }
+.timeline { touch-action: pan-y; }

@@ -9,9 +9,9 @@
 // แสง: ดวงอาทิตย์ (ทิศและสีตามเวลาจริง) + เงาของรถไฟบนพื้น + แสงท้องฟ้า + เงาสะท้อนท้องฟ้าบนตัวรถ
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.8.0';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.8.0';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.8.0';
+import { TrainModelLoader } from './model-loader.js?v=0.9.0';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.9.0';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.9.0';
 
 const maplibregl = window.maplibregl;
 const PROFILE_STEP = 40; // ระยะห่างจุดอ่านความสูงตามราง (ม.)
