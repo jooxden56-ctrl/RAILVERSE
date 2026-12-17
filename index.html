@@ -3,14 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b1020" />
+  <meta name="theme-color" content="#1b1150" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="RAILVERSE" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="application-name" content="RAILVERSE" />
+  <meta name="description" content="รถไฟ 3D วิ่งบนแผนที่ดาวเทียมตามตำแหน่ง GPS จริงขณะนั่งรถไฟ" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>RAILVERSE — จำลองการเดินทางด้วยรถไฟ</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=0.12.0" />
+  <link rel="stylesheet" href="css/style.css?v=0.13.0" />
   <script type="importmap">
     {
       "imports": {
@@ -52,6 +58,14 @@
       <svg class="ico"><use href="#i-layers" /></svg>
     </button>
   </header>
+
+  <!-- ป้ายแนะนำการติดตั้งเป็นแอป -->
+  <div class="glass install-banner" id="installBanner" role="dialog" aria-label="ติดตั้งแอป">
+    <img src="icons/apple-touch-icon.png" alt="" class="ib-icon" />
+    <div class="ib-text"></div>
+    <button class="ib-action" hidden>ติดตั้ง</button>
+    <button class="ib-close" aria-label="ปิด"><svg class="ico"><use href="#i-close" /></svg></button>
+  </div>
 
   <div class="glass capsule hint" id="hint">ลาก 1 นิ้ว หมุนกล้อง · จีบ 2 นิ้ว ซูม</div>
 
@@ -121,6 +135,10 @@
       <div class="slider-ends"><span>ใสขึ้น</span><span>ทึบขึ้น</span></div>
     </div>
     <div class="group">
+      <div class="glabel">แอป</div>
+      <button class="install-btn" id="btnInstall">ติดตั้งเป็นแอปบนหน้าจอโฮม</button>
+    </div>
+    <div class="group">
       <div class="glabel">คุณภาพภาพ</div>
       <div class="segmented" id="segQuality">
         <button data-v="auto">อัตโนมัติ</button><button data-v="0">สูง</button><button data-v="1">กลาง</button><button data-v="2">ลื่นสุด</button>
@@ -148,7 +166,7 @@
     function railversePreview() {
       if (railversePreviewed) return; railversePreviewed = true;
       var $ = function (id) { return document.getElementById(id); };
-      import('./js/ui.js?v=0.12.0').then(function (m) {
+      import('./js/ui.js?v=0.13.0').then(function (m) {
         m.initUI({ mapEl: $('map'), onToggleSheet: function () { $('hud').classList.toggle('open'); m.bounce($('hud')); } });
       });
       $('timeline').innerHTML = ['กรุงเทพอภิวัฒน์', 'ดอนเมือง', 'รังสิต', 'อยุธยา', 'ชุมทางบ้านภาชี'].map(function (n, i) {
@@ -163,7 +181,7 @@
       $('glassSlider').oninput = function () { document.documentElement.style.setProperty('--tint', this.value / 100); };
       // ดูธีมท้องฟ้าในโหมดพรีวิว: ?uipreview&sky=miami
       var sk = (location.search.match(/sky=(\w+)/) || [])[1];
-      if (sk) import('./js/sky.js?v=0.12.0').then(function (m) {
+      if (sk) import('./js/sky.js?v=0.13.0').then(function (m) {
         var t = m.SKY_THEMES[sk]; if (!t || !t.pal) return; var r = document.documentElement.style, p = t.pal;
         r.setProperty('--sky', p.sky); r.setProperty('--sky-mid', p.skyMid); r.setProperty('--horizon', p.horizon); r.setProperty('--edge', '46vh');
         r.setProperty('--stars', p.stars ? 1 : 0); r.setProperty('--sun-core', p.sunCore || '#fff'); r.setProperty('--sun-glow', p.sunGlow || p.sunColor);
@@ -177,7 +195,7 @@
     if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
   </script>
   <script type="module">
-    import('./js/main.js?v=0.12.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
+    import('./js/main.js?v=0.13.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
   </script>
 </body>
 </html>

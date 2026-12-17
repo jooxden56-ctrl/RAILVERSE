@@ -1,17 +1,18 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.12.0';
-import { Route } from './geo.js?v=0.12.0';
-import { TrainLayer } from './train/layer.js?v=0.12.0';
-import { TrainAnimationController } from './train/controllers.js?v=0.12.0';
-import { MODEL_SCALE } from './train/models.js?v=0.12.0';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.12.0';
-import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.12.0';
-import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.12.0';
-import { initUI, bounce } from './ui.js?v=0.12.0';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.12.0';
+import { ROUTES } from './routes.js?v=0.13.0';
+import { Route } from './geo.js?v=0.13.0';
+import { TrainLayer } from './train/layer.js?v=0.13.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.13.0';
+import { MODEL_SCALE } from './train/models.js?v=0.13.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.13.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.13.0';
+import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.13.0';
+import { initInstall, install, installState } from './install.js?v=0.13.0';
+import { initUI, bounce } from './ui.js?v=0.13.0';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.13.0';
 
-export const VERSION = '0.12.0';
+export const VERSION = '0.13.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
@@ -558,6 +559,21 @@ function toggleSheet() {
 document.querySelector('.next')?.addEventListener('click', () => {
   if (Math.abs(+($('hud').dataset?.moved || 0)) < 6) toggleSheet(); // ไม่นับถ้าเป็นการลาก
 });
+// ติดตั้งเป็นแอป
+function updateInstallButton() {
+  const st = installState();
+  const b = document.getElementById('btnInstall');
+  if (!b) return;
+  b.textContent = st === 'installed' ? '✓ ติดตั้งเป็นแอปแล้ว' : st === 'ready' ? 'ติดตั้งเป็นแอปบนหน้าจอโฮม' : 'วิธีติดตั้งเป็นแอป';
+  b.disabled = st === 'installed';
+}
+try {
+  initInstall({ onChange: updateInstallButton });
+  updateInstallButton();
+  const b = document.getElementById('btnInstall');
+  if (b) b.onclick = () => { openSettings(false); install().then(updateInstallButton); };
+} catch (e) { console.warn(e); }
+
 // แอนิเมชัน Liquid Glass (แตะที่ขีดด้านบนการ์ดจัดการใน ui.js)
 try { initUI({ mapEl: map.getCanvasContainer(), onToggleSheet: toggleSheet }); } catch (e) { console.warn(e); }
 

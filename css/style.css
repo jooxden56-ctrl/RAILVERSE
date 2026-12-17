@@ -437,3 +437,39 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.35); backg
 .scrim { z-index: 6; }
 .settings { z-index: 7; }
 .loading { z-index: 10; }
+
+/* ---------- ติดตั้งเป็นแอป ---------- */
+.install-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: calc(var(--safe-top) + 62px);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 22px;
+  font-size: 13px;
+  line-height: 1.45;
+  transform: translateY(-140%) scale(0.9);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.6s var(--spring), opacity 0.35s;
+}
+.install-banner.show { transform: none; opacity: 1; pointer-events: auto; }
+.ib-icon { width: 44px; height: 44px; border-radius: 11px; flex: 0 0 auto; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.ib-text { flex: 1; min-width: 0; }
+.ib-share { width: 17px; height: 17px; vertical-align: -3px; fill: none; stroke: #4da3ff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ib-action { border: 0; border-radius: 999px; padding: 8px 14px; background: #fff; color: #111; font-weight: 700; font-size: 13px; }
+.ib-close { border: 0; background: rgba(255, 255, 255, 0.14); border-radius: 50%; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; flex: 0 0 auto; }
+.ib-close .ico { width: 14px; height: 14px; }
+.install-btn {
+  width: 100%; border: 0; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 700;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.14));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+.install-btn:disabled { opacity: 0.7; }
+/* เปิดจากไอคอนบนหน้าจอโฮม: ไม่มีแถบ Safari ด้านล่าง เลยขยับลงได้อีกนิด */
+html.standalone .toolbar { bottom: calc(var(--safe-bottom) + 4px); }
+html.standalone .sheet { bottom: calc(var(--safe-bottom) + 78px); }

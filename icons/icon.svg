@@ -1,1 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b1020"/><path d="M96 392 L256 120 L416 392" fill="none" stroke="#ff8a3d" stroke-width="28" stroke-linecap="round"/><path d="M150 330 H362 M188 266 H324 M222 206 H290" stroke="#f4f6fb" stroke-width="18" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1150"/>
+      <stop offset="0.38" stop-color="#5a2a9c"/>
+      <stop offset="0.6" stop-color="#e0498f"/>
+      <stop offset="0.72" stop-color="#ffb06a"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1d4a"/>
+      <stop offset="1" stop-color="#0d0a24"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.5" stop-color="#ffc46b"/>
+      <stop offset="1" stop-color="#ff6f91"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.69" r="0.45">
+      <stop offset="0" stop-color="#ff9ac1" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ff9ac1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd7a8"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="above"><rect x="0" y="0" width="1024" height="706"/></clipPath>
+    <clipPath id="sunclip"><circle cx="512" cy="706" r="230"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <!-- พระอาทิตย์ตกมีแถบเส้น -->
+  <g clip-path="url(#above)">
+    <circle cx="512" cy="706" r="230" fill="url(#sun)"/>
+    <g fill="#2a1d4a" clip-path="url(#sunclip)">
+      <rect x="250" y="600" width="524" height="10"/>
+      <rect x="250" y="634" width="524" height="14"/>
+      <rect x="250" y="668" width="524" height="18"/>
+    </g>
+  </g>
+  <rect x="0" y="706" width="1024" height="318" fill="url(#ground)"/>
+  <!-- ไม้หมอนรถไฟตามมุมมอง -->
+  <g fill="#ff8fb4" opacity="0.55">
+    <polygon points="474,716 550,716 552,722 472,722"/>
+    <polygon points="452,742 572,742 576,752 448,752"/>
+    <polygon points="418,782 606,782 612,798 412,798"/>
+    <polygon points="362,846 662,846 672,872 352,872"/>
+    <polygon points="268,950 756,950 776,996 248,996"/>
+  </g>
+  <!-- รางเหล็กสองเส้นมุ่งสู่ขอบฟ้า -->
+  <polygon points="498,706 506,706 330,1024 270,1024" fill="url(#rail)"/>
+  <polygon points="518,706 526,706 754,1024 694,1024" fill="url(#rail)"/>
+  <!-- เงาแก้วด้านบน -->
+  <rect width="1024" height="1024" fill="url(#gloss)"/>
+</svg>
