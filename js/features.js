@@ -6,8 +6,8 @@
 //   TripLog            บันทึกทริป + ทำรูปสรุปไว้แชร์
 //   OfflinePack        ดาวน์โหลดภาพดาวเทียมทั้งสายไว้ใช้ตอนไม่มีสัญญาณ
 
-import { TIMETABLES } from './data/timetables.js?v=0.14.0';
-import { POIS } from './data/pois.js?v=0.14.0';
+import { TIMETABLES } from './data/timetables.js?v=0.14.1';
+import { POIS } from './data/pois.js?v=0.14.1';
 
 const $ = (id) => document.getElementById(id);
 const store = {

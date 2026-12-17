@@ -1,0 +1,6 @@
+// แนวรางจริง สายตะวันออก กรุงเทพ → พัทยา → บ้านพลูตาหลวง
+// แหล่งข้อมูล: OpenStreetMap contributors (ODbL), railway=rail
+// สร้างเมื่อ 2026-12-17 ด้วย tools/osm-route-builder.html?route=pattaya&pad=0.04
+// line = Google encoded polyline (precision 5), stations = พิกัดสถานีบนราง (ตามลำดับใน routes.js)
+
+export const PATTAYA_TRACK = {"lengthKm":184.41,"points":153,"stations":[[100.516555,13.739434],[100.563614,13.750162],[100.782903,13.728394],[101.058878,13.695534],[100.998353,13.342227],[100.945941,13.1562],[100.910704,12.942727],[100.972252,12.704563]],"segments":["osm","osm","osm","osm","osm","osm","osm"],"line":"mnzrAocodR_R}AeFMyc@iD{GkAyJuC{McEoKwDsAy@iBqBoAcC}@cEOkENgBvu@urF`f@ikDp@sIfUcjEvLwuB|VoxErh@eqJDiM{FwxH?oGRcKbtByo\\rTiiD|MyxBjAkOdCib@f{@g_NDuCIoAMeA{@qC}B_E_SyZi@sA]_BQgCBoBl@yD`A{BhAiBbN_Qp|@qjAzAyAhEcDfEwB`Bo@tG_BrcH{l@hF[tHIlKVrE^rfYphDv`@hE|fFbn@fGjAbIvB~GlCpGdDrJvFxyLhnHpK|IjuChkCbCbBnTlS~qA`lA|]v\\xo@vk@peBr~AdCtBjEtCdHpCjHtAdDV|sHhL`Xb@|CTdhBrCnFRbHbA~GvBxoB~dAnCbArCr@tEh@~DJfBEtDYfCa@pdBke@pGeAfH[ze@z@bXXbkBlDfBCpxF~Jn[r@dcC|D|}JrQrJ^h]jFrgBlYnyAbVnH~AnHdCzwHjwCrFtB~IxB|GbAvShAxbDtP~FV~B?tGa@`IwAfyGouBrJuCzIaBpGk@vN]djJeMfH_@nUuBlj@kG`j@mF|JwAdEeAxDwAts@q]tDaC`GoFrFwGp`BwpCpDwD~CcCxCeBjPgHhCaBhD{CzV}^tEyEvE{ChF}BrCy@|Bc@lFk@pEIzs@b@"};

@@ -4,9 +4,11 @@
 //         และใช้เป็นเส้นทางจำลองถ้ายังไม่มีข้อมูลรางจริง)
 // track:  แนวรางจริงจาก OpenStreetMap (ถ้ามี) — ถ้าไม่มีจะแสดงเป็น "เส้นทางจำลอง"
 
-import { NORTHERN_TRACK } from './data/northern.js?v=0.14.0';
-import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.14.0';
-import { SOUTHERN_TRACK } from './data/southern.js?v=0.14.0';
+import { NORTHERN_TRACK } from './data/northern.js?v=0.14.1';
+import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.14.1';
+import { SOUTHERN_TRACK } from './data/southern.js?v=0.14.1';
+import { EASTERN_TRACK } from './data/eastern.js?v=0.14.1';
+import { PATTAYA_TRACK } from './data/pattaya.js?v=0.14.1';
 
 export const ROUTES = [
   {
@@ -128,6 +130,7 @@ export const ROUTES = [
     color: '#ff5e8a',
     cruiseKmh: 70,
     terrainZones: [],
+    track: EASTERN_TRACK, // ช่วงกบินทร์บุรี–สระแก้ว ข้อมูลรางใน OSM ไม่ต่อเนื่อง → เส้นประมาณ (เส้นประ)
     points: [
       { c: [100.5170, 13.7380], th: 'กรุงเทพ (หัวลำโพง)', en: 'Bangkok' },
       { c: [100.5610, 13.7510], th: 'มักกะสัน', en: 'Makkasan' },
@@ -148,6 +151,7 @@ export const ROUTES = [
     color: '#ffd166',
     cruiseKmh: 70,
     terrainZones: [],
+    track: PATTAYA_TRACK,
     points: [
       { c: [100.5170, 13.7380], th: 'กรุงเทพ (หัวลำโพง)', en: 'Bangkok' },
       { c: [100.5610, 13.7510], th: 'มักกะสัน', en: 'Makkasan' },
