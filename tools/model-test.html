@@ -15,6 +15,7 @@
 <h1>Model self-test</h1>
 <p>สร้างโมเดลรถไฟ (ไม่ต้องใช้ WebGL) แล้วตรวจขนาด ตำแหน่งล้อ จำนวน draw call และข้อผิดพลาด</p>
 <pre id="out">running…</pre>
+<div id="tex"></div>
 <script type="module">
 import * as THREE from 'three';
 import { TrainModelLoader } from '../js/train/model-loader.js';
@@ -45,19 +46,28 @@ try {
     ok(s.z > 4 && s.z < 4.8, `${name} height ≈ 4.1–4.5 m`);
     ok(meshes <= 14, `${name} draw calls ≤ 14`);
     ok(badNormals === 0, `${name} normals finite`);
-    // ตรวจว่าแผ่นลายข้างหันออกนอกตัวรถ
-    const side = [];
-    obj.traverse((o) => { if (o.isMesh && o.material.map) side.push(o); });
-    ok(side.length === 1, `${name} has 1 textured side mesh`);
-    if (side[0]) {
-      const p = side[0].geometry.attributes.position.array, n = side[0].geometry.attributes.normal.array;
-      let outward = true;
-      for (let i = 0; i < p.length; i += 3) if (Math.sign(p[i]) !== Math.sign(n[i])) outward = false;
-      ok(outward, `${name} side panels face outward`);
-      const c = side[0].material.map.image;
-      out.push(`  side texture ${c.width}x${c.height}`);
+    // ตัวรถ: ผิวด้านข้าง (กลุ่ม 0) ต้องมีลาย และ uv ของผิวต้องอยู่ในช่วง 0..1 หลังแปลง
+    const bodies = [];
+    obj.traverse((o) => { if (o.isMesh && Array.isArray(o.material)) bodies.push(o); });
+    ok(bodies.length === 1, `${name} has 1 body mesh with livery`);
+    if (bodies[0]) {
+      const m = bodies[0].material[0], g = bodies[0].geometry;
+      const lid = g.groups.find((x) => x.materialIndex === 0);
+      const uv = g.attributes.uv, pos = g.attributes.position, nor = g.attributes.normal;
+      let umin = 9, umax = -9, vmin = 9, vmax = -9, sideOK = true;
+      for (let i = lid.start; i < lid.start + lid.count; i++) {
+        const u = uv.getX(i) * m.map.repeat.x + m.map.offset.x, v = uv.getY(i) * m.map.repeat.y + m.map.offset.y;
+        umin = Math.min(umin, u); umax = Math.max(umax, u); vmin = Math.min(vmin, v); vmax = Math.max(vmax, v);
+        if (Math.abs(nor.getX(i)) < 0.99 || Math.abs(Math.abs(pos.getX(i)) - 1.45) > 0.01) sideOK = false;
+      }
+      out.push(`  livery uv u ${umin.toFixed(3)}..${umax.toFixed(3)} v ${vmin.toFixed(3)}..${vmax.toFixed(3)}`);
+      ok(umin > -0.01 && umax < 1.01 && vmin > -0.01 && vmax < 1.01, `${name} livery fits the side exactly`);
+      ok(sideOK, `${name} livery is on the flat sides (x = ±1.45 m)`);
+      for (const [label, t] of [['สี', m.map], ['ไฟกลางคืน', m.emissiveMap], ['ความเงา', m.roughnessMap]]) {
+        const c = t.image; c.style.cssText = 'width:100%;margin:4px 0;border:1px solid #333;display:block'; c.title = label;
+        document.getElementById('tex').append(Object.assign(document.createElement('div'), { textContent: `${name} — ${label}` }), c);
+      }
     }
-  }
   const sp = sunPosition(new Date('2026-12-17T10:00:00+07:00'), 18.78, 98.99);
   out.push(`sun Chiang Mai 10:00 → bearing ${sp.bearing.toFixed(1)}°, altitude ${sp.altitude.toFixed(1)}°`);
   ok(sp.bearing > 120 && sp.bearing < 160 && sp.altitude > 30 && sp.altitude < 45, 'sun position plausible (SE, ~37°)');

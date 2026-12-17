@@ -2,9 +2,11 @@
 // ทุกโมเดลถูกปรับให้อยู่ในระบบพิกัดเดียวกัน:
 //   x = ขวา, y = หน้า (หัวรถ), z = ขึ้น, หน่วยเมตร, ล้อแตะพื้นที่ z = 0, กึ่งกลางตู้อยู่ที่ x = y = 0
 //
-// โมเดลสำรอง: ตัวรถโค้งมน (extrude + bevel), ลายรถวาดด้วย canvas (หน้าต่าง ประตู แถบสี รอยต่อแผ่นเหล็ก),
-// วัสดุ PBR สะท้อนท้องฟ้า, หลังคาและแอร์, โบกี้/ล้อ/สปริง, อุปกรณ์ใต้ท้อง, ทางเชื่อมระหว่างตู้, ไฟหน้า
-// และไฟในห้องโดยสารตอนกลางคืน
+// โมเดลสำรอง:
+//   - ตัวรถโค้งมน (extrude รูปด้านข้าง + bevel) และ "วาดลายลงบนผิวด้านข้างของตัวรถโดยตรง"
+//     (ไม่ใช้แผ่นลายซ้อนบนผิว เพราะบนมือถือความแม่นยำของ depth ไม่พอ ผิวด้านหลังจะทับลายจนมองไม่เห็น)
+//   - ลายข้าง 3 ชั้นจาก canvas: สี (map), ไฟในห้องโดยสาร (emissiveMap), ความเงา (roughnessMap → กระจกสะท้อนแสงจริง)
+//   - หลังคามีลอนเหล็ก, แอร์มีตะแกรงพัดลม, โบกี้/ล้อ/สปริง, อุปกรณ์ใต้ท้อง, ทางเชื่อมระหว่างตู้, ไฟหน้า/ท้าย, ราวจับ
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -12,28 +14,22 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const FLOOR = 1.15; // ความสูงพื้นตัวรถจากหัวราง (ม.)
 const WIDTH = 2.9;
+const PX = 100; // พิกเซลต่อเมตรของลายข้าง
 
-// ---------- วัสดุ (ใช้ร่วมกันทุกตู้) ----------
-const std = (o) => new THREE.MeshStandardMaterial(o);
-export const MAT = {
-  coachBody: std({ color: 0xe6e9ed, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.5 }),
-  locoBody: std({ color: 0x173a78, roughness: 0.45, metalness: 0.15, envMapIntensity: 0.6 }),
-  roof: std({ color: 0xb9bec4, roughness: 0.45, metalness: 0.6 }),
-  roofDark: std({ color: 0x5b6168, roughness: 0.55, metalness: 0.5 }),
-  glass: std({ color: 0x1a2430, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6 }),
-  rubber: std({ color: 0x1b1b1d, roughness: 0.9, metalness: 0 }),
-  under: std({ color: 0x2b2d31, roughness: 0.75, metalness: 0.3 }),
-  bogie: std({ color: 0x1f2124, roughness: 0.6, metalness: 0.45 }),
-  steel: std({ color: 0x9aa0a6, roughness: 0.3, metalness: 0.9 }),
-  yellow: std({ color: 0xf2b705, roughness: 0.35, metalness: 0.1 }),
-  headlamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 2.5, roughness: 0.1 }),
-  marker: new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2a1a, emissiveIntensity: 1.5, roughness: 0.2 }),
-};
-
-// ---------- ลายข้างรถ (วาดด้วย canvas) ----------
-const PX = 100; // พิกเซลต่อเมตร
-
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(w));
+  c.height = Math.max(2, Math.round(h));
+  return c;
+}
+function texture(c, srgb = true) {
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
 function roundRect(g, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
   g.beginPath();
   g.moveTo(x + r, y);
   g.arcTo(x + w, y, x + w, y + h, r);
@@ -43,130 +39,225 @@ function roundRect(g, x, y, w, h, r) {
   g.closePath();
 }
 
-function glass(g, x, y, w, h, r) {
-  const grad = g.createLinearGradient(0, y, 0, y + h);
-  grad.addColorStop(0, '#9db4c8');
-  grad.addColorStop(0.35, '#3d4f63');
-  grad.addColorStop(1, '#141c26');
-  g.fillStyle = grad;
-  roundRect(g, x, y, w, h, r);
-  g.fill();
-  g.strokeStyle = 'rgba(210,215,222,0.9)';
-  g.lineWidth = 3;
-  g.stroke();
+// ---------- ผืนลายข้างรถ ----------
+// ใช้พิกัดของตัวรถ: y = เมตรจากท้ายตู้ (0..len), h = เมตรเหนือพื้นตัวรถ
+// ผืนลายครอบคลุมผิวด้านข้างของตัวรถพอดี (หักขอบมน bevel ออก)
+class Livery {
+  constructor(len, height, bevel) {
+    this.len = len; this.height = height; this.b = bevel;
+    const w = (len - 2 * bevel) * PX, hh = (height - 2 * bevel) * PX;
+    this.color = canvas(w, hh); this.glow = canvas(w, hh); this.rough = canvas(w, hh);
+    this.g = this.color.getContext('2d'); this.ge = this.glow.getContext('2d'); this.gr = this.rough.getContext('2d');
+    this.ge.fillStyle = '#000'; this.ge.fillRect(0, 0, w, hh);
+    this.gr.fillStyle = 'rgb(140,140,140)'; this.gr.fillRect(0, 0, w, hh); // ผิวสีรถ: กึ่งด้าน
+  }
+  X(y) { return (y - this.b) * PX; }
+  Y(h) { return this.color.height - (h - this.b) * PX; }
+  rect(y0, y1, h0, h1, fill, g = this.g) {
+    g.fillStyle = fill;
+    g.fillRect(this.X(y0), this.Y(h1), (y1 - y0) * PX, (h1 - h0) * PX);
+  }
+  grad(h0, h1, stops) {
+    const gr = this.g.createLinearGradient(0, this.Y(h1), 0, this.Y(h0));
+    stops.forEach(([t, c]) => gr.addColorStop(t, c));
+    return gr;
+  }
+  line(y0, h0, y1, h1, color, width = 2) {
+    const g = this.g;
+    g.strokeStyle = color; g.lineWidth = width;
+    g.beginPath(); g.moveTo(this.X(y0), this.Y(h0)); g.lineTo(this.X(y1), this.Y(h1)); g.stroke();
+  }
+  outline(y0, y1, h0, h1, color, width = 3, r = 6) {
+    const g = this.g;
+    g.strokeStyle = color; g.lineWidth = width;
+    roundRect(g, this.X(y0), this.Y(h1), (y1 - y0) * PX, (h1 - h0) * PX, r);
+    g.stroke();
+  }
+  // หน้าต่าง: กระจกสะท้อนฟ้า (สี) + ไฟในห้องโดยสาร (เรืองแสงกลางคืน) + ผิวเงา (roughness ต่ำ)
+  window(y0, y1, h0, h1, r = 12, lit = true) {
+    const x = this.X(y0), y = this.Y(h1), w = (y1 - y0) * PX, h = (h1 - h0) * PX;
+    const g = this.g;
+    g.fillStyle = '#c9ced4'; roundRect(g, x - 4, y - 4, w + 8, h + 8, r + 3); g.fill(); // ขอบยางรอบกระจก
+    const sky = g.createLinearGradient(0, y, 0, y + h);
+    sky.addColorStop(0, '#a9c2d8'); sky.addColorStop(0.32, '#4b6077'); sky.addColorStop(0.55, '#1d2836'); sky.addColorStop(1, '#0e141c');
+    g.fillStyle = sky; roundRect(g, x, y, w, h, r); g.fill();
+    // แสงสะท้อนเฉียงบนกระจก
+    g.save(); roundRect(g, x, y, w, h, r); g.clip();
+    g.fillStyle = 'rgba(255,255,255,0.12)';
+    g.beginPath(); g.moveTo(x + w * 0.15, y); g.lineTo(x + w * 0.42, y); g.lineTo(x + w * 0.12, y + h); g.lineTo(x - w * 0.15, y + h); g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x, y + h * 0.62, w, 3); // ขอบล่างของม่าน/ราว
+    g.restore();
+    this.gr.fillStyle = 'rgb(18,18,18)'; roundRect(this.gr, x, y, w, h, r); this.gr.fill();
+    if (lit) {
+      const warm = this.ge.createLinearGradient(0, y, 0, y + h);
+      warm.addColorStop(0, '#fff0c8'); warm.addColorStop(1, '#d9a04a');
+      this.ge.fillStyle = warm; roundRect(this.ge, x, y, w, h, r); this.ge.fill();
+    }
+  }
+  // ตะแกรงระบายอากาศ
+  louver(y0, y1, h0, h1) {
+    this.rect(y0, y1, h0, h1, '#0c1d42');
+    const g = this.g;
+    for (let h = h0 + 0.05; h < h1 - 0.02; h += 0.065) {
+      g.fillStyle = 'rgba(170,190,220,0.5)'; g.fillRect(this.X(y0) + 4, this.Y(h), (y1 - y0) * PX - 8, 2);
+      g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(this.X(y0) + 4, this.Y(h) + 2, (y1 - y0) * PX - 8, 2);
+    }
+    this.outline(y0, y1, h0, h1, 'rgba(160,180,210,0.6)', 2, 3);
+    this.gr.fillStyle = 'rgb(200,200,200)'; this.gr.fillRect(this.X(y0), this.Y(h1), (y1 - y0) * PX, (h1 - h0) * PX);
+  }
+  text(str, y, h, size, color) {
+    const g = this.g;
+    g.fillStyle = color; g.font = `700 ${size * PX}px -apple-system, system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(str, this.X(y), this.Y(h));
+  }
+  // วัสดุของผิวด้านข้าง: ตั้ง uv ให้ตรงกับพิกัดรูปด้านข้าง (y, z) ของ ExtrudeGeometry
+  material(yMin, zMin) {
+    const lenC = this.len - 2 * this.b, hC = this.height - 2 * this.b;
+    const maps = [texture(this.color), texture(this.glow), texture(this.rough, false)];
+    for (const t of maps) {
+      t.repeat.set(1 / lenC, 1 / hC);
+      t.offset.set(-yMin / lenC, -zMin / hC);
+    }
+    return new THREE.MeshStandardMaterial({
+      map: maps[0], emissiveMap: maps[1], emissive: 0xffffff, emissiveIntensity: 0,
+      roughnessMap: maps[2], roughness: 1, metalness: 0.08, envMapIntensity: 0.9,
+    });
+  }
 }
 
-function makeTexture(canvas) {
-  const t = new THREE.CanvasTexture(canvas);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-// ลายตู้โดยสาร: ตัวรถขาว, แถบหน้าต่างน้ำเงิน, เส้นแดง, ประตูทั้งสองปลาย, รอยต่อแผ่นเหล็ก
-// คืนค่า { map, emissiveMap } — emissiveMap = แสงไฟในห้องโดยสาร (ใช้ตอนกลางคืน)
-function coachSideTextures(len, h) {
-  const W = Math.round(len * PX), H = Math.round(h * PX);
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const e = document.createElement('canvas'); e.width = W; e.height = H;
-  const g = c.getContext('2d'), ge = e.getContext('2d');
-  ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
-
-  const body = g.createLinearGradient(0, 0, 0, H);
-  body.addColorStop(0, '#f7f9fb'); body.addColorStop(1, '#d9dde2');
-  g.fillStyle = body; g.fillRect(0, 0, W, H);
-
-  const z = (m) => H - m * PX; // ความสูงจากขอบล่างของแผ่นลาย (ม.) → y ในภาพ
-  // แถบล่าง
-  g.fillStyle = '#1f3f86'; g.fillRect(0, z(0.42), W, 0.16 * PX);
-  g.fillStyle = '#c8202f'; g.fillRect(0, z(0.6), W, 0.06 * PX);
-  // แถบหน้าต่าง
-  g.fillStyle = '#20345f'; g.fillRect(0, z(2.05), W, 1.05 * PX);
-  g.fillStyle = '#c8202f'; g.fillRect(0, z(0.95), W, 0.05 * PX);
-
-  // ประตูทั้งสองปลาย
-  const doorW = 0.95 * PX;
-  for (const x of [0.45 * PX, W - 0.45 * PX - doorW]) {
-    g.fillStyle = '#e8ebef'; g.fillRect(x, z(2.25), doorW, 2.2 * PX);
-    g.strokeStyle = '#8b939c'; g.lineWidth = 3; g.strokeRect(x, z(2.25), doorW, 2.2 * PX);
-    glass(g, x + 0.2 * PX, z(2.0), doorW - 0.4 * PX, 0.75 * PX, 10);
-    ge.fillStyle = '#5a4a30'; roundRect(ge, x + 0.2 * PX, z(2.0), doorW - 0.4 * PX, 0.75 * PX, 10); ge.fill();
+function coachLivery(len, height, b) {
+  const L = new Livery(len, height, b);
+  L.rect(0, len, 0, height, L.grad(0, height, [[0, '#f4f6f8'], [0.7, '#e3e7eb'], [1, '#cdd3d9']]));
+  L.rect(0, len, 0, 0.22, '#8d949c'); // ขอบล่างสเตนเลส
+  L.rect(0, len, 0.3, 0.48, '#1f3f86'); // แถบน้ำเงินล่าง
+  L.rect(0, len, 0.55, 0.6, '#c8202f'); // เส้นแดง
+  L.rect(0, len, 0.92, 1.98, '#1b2a50'); // แถบหน้าต่าง
+  L.rect(0, len, 2.04, 2.08, '#c8202f');
+  // รอยต่อแผ่นเหล็ก
+  for (let y = 2.4; y < len - 2; y += 2.1) L.line(y, 0.24, y, 0.9, 'rgba(110,120,130,0.35)', 2);
+  for (let y = 2.4; y < len - 2; y += 2.1) L.line(y, 2.1, y, height - 0.3, 'rgba(110,120,130,0.3)', 2);
+  // ประตูทั้งสองปลาย + บันได + ราวจับ
+  for (const [d0, d1] of [[0.5, 1.45], [len - 1.45, len - 0.5]]) {
+    L.rect(d0, d1, 0.06, 2.25, L.grad(0.06, 2.25, [[0, '#eceff2'], [1, '#d4d9de']]));
+    L.outline(d0, d1, 0.06, 2.25, '#7c858f', 3, 4);
+    L.line((d0 + d1) / 2, 0.06, (d0 + d1) / 2, 2.25, 'rgba(90,100,110,0.6)', 2);
+    L.window(d0 + 0.14, (d0 + d1) / 2 - 0.06, 1.25, 1.9, 6, false);
+    L.window((d0 + d1) / 2 + 0.06, d1 - 0.14, 1.25, 1.9, 6, false);
+    L.rect(d0 - 0.02, d1 + 0.02, -0.02, 0.06, '#3a3f45');
+    for (const hy of [d0 - 0.1, d1 + 0.1]) L.line(hy, 0.5, hy, 1.7, '#b8bfc6', 4);
   }
   // หน้าต่างผู้โดยสาร
-  const start = 1.75, end = len - 1.75, winW = 1.05, gap = 0.32;
+  const start = 2.0, end = len - 2.0, winW = 1.05, gap = 0.32;
   const n = Math.floor((end - start + gap) / (winW + gap));
   const off = (end - start - (n * winW + (n - 1) * gap)) / 2;
   for (let i = 0; i < n; i++) {
-    const x = (start + off + i * (winW + gap)) * PX;
-    glass(g, x, z(1.98), winW * PX, 0.88 * PX, 14);
-    const warm = ge.createLinearGradient(0, z(1.98), 0, z(1.1));
-    warm.addColorStop(0, '#ffe6b0'); warm.addColorStop(1, '#c8963c');
-    ge.fillStyle = warm; roundRect(ge, x, z(1.98), winW * PX, 0.88 * PX, 14); ge.fill();
+    const y = start + off + i * (winW + gap);
+    L.window(y, y + winW, 1.0, 1.9, 12);
   }
-  // รอยต่อแผ่นเหล็ก
-  g.strokeStyle = 'rgba(120,130,140,0.25)'; g.lineWidth = 2;
-  for (let m = 1.5; m < len - 1; m += 2.1) {
-    g.beginPath(); g.moveTo(m * PX, 0); g.lineTo(m * PX, z(2.1)); g.stroke();
-  }
-  // ขอบบนเงาเข้ม (ให้ดูโค้งรับหลังคา)
-  const top = g.createLinearGradient(0, 0, 0, 0.25 * PX);
-  top.addColorStop(0, 'rgba(0,0,0,0.25)'); top.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = top; g.fillRect(0, 0, W, 0.25 * PX);
-  return { map: makeTexture(c), emissiveMap: makeTexture(e) };
+  // เงาขอบบนรับหลังคา + เงาขอบล่าง
+  L.rect(0, len, height - 0.35, height, L.grad(height - 0.35, height, [[0, 'rgba(0,0,0,0.25)'], [1, 'rgba(0,0,0,0)']]));
+  L.rect(0, len, 0, 0.3, L.grad(0, 0.3, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.25)']]));
+  return L;
 }
 
-// ลายหัวรถจักร: น้ำเงิน, แถบเหลือง/ขาว, ตะแกรงระบายอากาศ, ประตูและหน้าต่างห้องคนขับ
-function locoSideTextures(len, h, cab) {
-  const W = Math.round(len * PX), H = Math.round(h * PX);
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const e = document.createElement('canvas'); e.width = W; e.height = H;
-  const g = c.getContext('2d'), ge = e.getContext('2d');
-  ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
-  const z = (m) => H - m * PX;
-
-  const body = g.createLinearGradient(0, 0, 0, H);
-  body.addColorStop(0, '#24519c'); body.addColorStop(1, '#13306a');
-  g.fillStyle = body; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#f2b705'; g.fillRect(0, z(0.55), W, 0.3 * PX);
-  g.fillStyle = '#ffffff'; g.fillRect(0, z(0.7), W, 0.08 * PX);
-  g.fillStyle = '#ffffff'; g.fillRect(0, z(1.42), W, 0.05 * PX);
-
+function locoLivery(len, height, b, cab) {
+  const L = new Livery(len, height, b);
+  L.rect(0, len, 0, height, L.grad(0, height, [[0, '#2f62b4'], [0.55, '#1f4a95'], [1, '#13306a']]));
+  L.rect(0, len, 0, 0.2, '#0c1b3d');
+  L.rect(0, len, 0.25, 0.55, '#f2b705'); // แถบเหลือง
+  L.rect(0, len, 0.62, 0.68, '#ffffff');
+  L.rect(0, len, 2.42, 2.47, '#ffffff');
   // ตะแกรงระบายอากาศช่วงกลาง
-  for (const [a, b] of [[cab + 1.0, len / 2 - 0.6], [len / 2 + 0.6, len - cab - 1.0]]) {
-    g.fillStyle = '#0d2350'; g.fillRect(a * PX, z(1.32), (b - a) * PX, 0.5 * PX);
-    g.strokeStyle = 'rgba(160,180,210,0.55)'; g.lineWidth = 2;
-    for (let y = z(1.28); y < z(0.86); y += 7) { g.beginPath(); g.moveTo(a * PX + 4, y); g.lineTo(b * PX - 4, y); g.stroke(); }
-  }
-  // ห้องคนขับทั้งสองปลาย: ประตู + หน้าต่าง + ราวจับ
+  L.louver(cab + 1.0, len / 2 - 0.35, 0.95, 1.95);
+  L.louver(len / 2 + 0.35, len - cab - 1.0, 0.95, 1.95);
+  // ห้องคนขับทั้งสองปลาย: ประตู, หน้าต่างข้าง, ราวจับ, เลขรถ
   for (const end of [0, 1]) {
-    const x0 = end ? (len - cab) * PX : 0;
-    const dx = end ? cab * PX - 0.9 * PX : 0.25 * PX;
-    g.strokeStyle = '#0b1c3e'; g.lineWidth = 3;
-    g.strokeRect(x0 + dx, z(1.4), 0.65 * PX, 1.32 * PX); // ประตู
-    const wx = end ? x0 + 0.15 * PX : x0 + 1.05 * PX;
-    glass(g, wx, z(1.38), 0.75 * PX, 0.5 * PX, 8);
-    ge.fillStyle = '#4a3a20'; roundRect(ge, wx, z(1.38), 0.75 * PX, 0.5 * PX, 8); ge.fill();
-    g.strokeStyle = '#d0d4d8'; g.lineWidth = 4;
-    const hx = end ? x0 + dx - 0.1 * PX : x0 + dx + 0.75 * PX;
-    g.beginPath(); g.moveTo(hx, z(1.25)); g.lineTo(hx, z(0.3)); g.stroke();
+    const dy0 = end ? len - cab + 0.05 : cab - 0.75;
+    L.outline(dy0, dy0 + 0.7, 0.1, 2.3, '#0a1836', 3, 6);
+    L.window(dy0 + 0.12, dy0 + 0.58, 1.6, 2.15, 6, false);
+    const wy = end ? len - 1.55 : 0.75;
+    L.window(wy, wy + 0.8, 1.75, 2.32, 8);
+    for (const hy of [dy0 - 0.08, dy0 + 0.78]) L.line(hy, 0.3, hy, 1.9, '#d0d4d8', 4);
+    L.rect(end ? len - 1.6 : 0.7, end ? len - 0.7 : 1.6, 1.25, 1.5, '#ffffff');
+    L.text('4521', end ? len - 1.15 : 1.15, 1.375, 0.2, '#13306a');
   }
-  return { map: makeTexture(c), emissiveMap: makeTexture(e) };
+  L.rect(0, len, height - 0.3, height, L.grad(height - 0.3, height, [[0, 'rgba(0,0,0,0.22)'], [1, 'rgba(0,0,0,0)']]));
+  return L;
+}
+
+// หลังคาลอนเหล็ก (มองจากด้านบนบ่อยที่สุด)
+function roofTexture() {
+  const c = canvas(128, 512), g = c.getContext('2d');
+  const across = g.createLinearGradient(0, 0, 128, 0);
+  across.addColorStop(0, '#7e858c'); across.addColorStop(0.5, '#c6cbd0'); across.addColorStop(1, '#7e858c');
+  g.fillStyle = across; g.fillRect(0, 0, 128, 512);
+  for (let y = 0; y < 512; y += 9) {
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, y, 128, 2);
+    g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(0, y + 2, 128, 2);
+  }
+  g.fillStyle = 'rgba(40,44,50,0.35)'; g.fillRect(56, 0, 16, 512); // ทางเดินกลางหลังคา
+  const t = texture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+// เครื่องปรับอากาศบนหลังคา: ตะแกรง + ใบพัดสองตัว
+function acTexture() {
+  const c = canvas(128, 208), g = c.getContext('2d');
+  g.fillStyle = '#5d646c'; g.fillRect(0, 0, 128, 208);
+  for (const cy of [56, 152]) {
+    g.fillStyle = '#23272c'; g.beginPath(); g.arc(64, cy, 40, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#8a9198'; g.lineWidth = 2;
+    for (let r = 10; r <= 40; r += 7) { g.beginPath(); g.arc(64, cy, r, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.moveTo(24, cy); g.lineTo(104, cy); g.moveTo(64, cy - 40); g.lineTo(64, cy + 40); g.stroke();
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 4; g.strokeRect(2, 2, 124, 204);
+  return texture(c);
+}
+
+// ---------- วัสดุ (ใช้ร่วมกันทุกตู้) ----------
+const std = (o) => new THREE.MeshStandardMaterial(o);
+export const MAT = {
+  coachBody: std({ color: 0xe6e9ed, roughness: 0.5, metalness: 0.08, envMapIntensity: 0.6 }),
+  locoBody: std({ color: 0x1d4690, roughness: 0.42, metalness: 0.12, envMapIntensity: 0.7 }),
+  roof: std({ color: 0xffffff, roughness: 0.5, metalness: 0.55 }),
+  ac: std({ color: 0xffffff, roughness: 0.6, metalness: 0.4 }),
+  roofDark: std({ color: 0x5b6168, roughness: 0.55, metalness: 0.5 }),
+  glass: std({ color: 0x1a2430, roughness: 0.04, metalness: 0.4, envMapIntensity: 1.8 }),
+  rubber: std({ color: 0x1b1b1d, roughness: 0.9, metalness: 0 }),
+  under: std({ color: 0x2b2d31, roughness: 0.75, metalness: 0.3 }),
+  bogie: std({ color: 0x1f2124, roughness: 0.6, metalness: 0.45 }),
+  steel: std({ color: 0xa4aab0, roughness: 0.28, metalness: 0.9 }),
+  yellow: std({ color: 0xf2b705, roughness: 0.35, metalness: 0.1 }),
+  headlamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d6, emissiveIntensity: 2.5, roughness: 0.1 }),
+  marker: new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2a1a, emissiveIntensity: 1.5, roughness: 0.2 }),
+};
+let texturesReady = false;
+function ensureTextures() {
+  if (texturesReady) return;
+  texturesReady = true;
+  MAT.roof.map = roofTexture();
+  MAT.ac.map = acTexture();
 }
 
 // ---------- เรขาคณิต ----------
 // แปลงรูปร่างด้านข้าง (y, z) เป็นตัวรถ 3 มิติ: extrude ไปตามความกว้าง (แกน x) พร้อม bevel ให้ขอบมน
+// กลุ่ม 0 ของ ExtrudeGeometry = ผิวด้านข้าง (ใช้วัสดุลาย), กลุ่ม 1 = ขอบมน/หลังคา/ปลายตู้ (ใช้วัสดุสีรถ)
 const PERMUTE = new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1); // (sx,sy,sz) → (x=sz, y=sx, z=sy)
 
 function bodyFromProfile(points, width, bevel) {
-  // points = รูปร่างด้านนอกจริง; หดเข้าเท่ากับ bevel เพราะ bevel จะขยายกลับออกมา
   const cy = points.reduce((s, p) => s + p[0], 0) / points.length;
   const cz = points.reduce((s, p) => s + p[1], 0) / points.length;
   const inset = points.map(([y, z]) => [y - Math.sign(y - cy) * bevel, z - Math.sign(z - cz) * bevel]);
   const shape = new THREE.Shape(inset.map(([y, z]) => new THREE.Vector2(y, z)));
   const depth = width - 2 * bevel;
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 6 });
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 6 });
   geo.applyMatrix4(PERMUTE);
   geo.translate(-depth / 2, 0, 0);
+  // ผิวด้านซ้าย (x < 0) กลับด้าน uv เพื่อให้ลาย/ตัวเลขอ่านจากซ้ายไปขวาได้ทั้งสองฝั่ง
+  const lid = geo.groups.find((g) => g.materialIndex === 0);
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  if (lid) for (let i = lid.start; i < lid.start + lid.count; i++) if (pos.getX(i) < 0) uv.setX(i, -uv.getX(i));
   return geo;
 }
 
@@ -177,15 +268,6 @@ function quad(a, b, c, d) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
   g.computeVertexNormals();
   return g;
-}
-
-// แผ่นลายด้านข้างทั้งสองฝั่ง
-function sidePanels(y0, y1, z0, z1) {
-  const x = WIDTH / 2 + 0.006;
-  return [
-    quad([x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]),
-    quad([-x, y1, z0], [-x, y0, z0], [-x, y0, z1], [-x, y1, z1]),
-  ];
 }
 
 const box = (w, l, h, x, y, z) => new THREE.BoxGeometry(w, l, h).translate(x, y, z);
@@ -203,91 +285,114 @@ function bogie(parts, y) {
     P(rbox(0.14, 2.7, 0.42, 0.05, sx * 0.86, y, 0.72), MAT.bogie); // โครงข้าง
     for (const wy of [-1.2, 1.2]) P(box(0.22, 0.34, 0.3, sx * 0.88, y + wy, 0.48), MAT.bogie); // กล่องเพลา
     for (const sy of [-0.45, 0.45]) P(cyl(0.11, 0.32, 'z', sx * 0.9, y + sy, 0.98, 10), MAT.steel); // สปริง
+    P(cyl(0.07, 0.5, 'y', sx * 0.95, y, 0.62, 8), MAT.yellow); // โช้คอัพ
   }
   P(box(1.6, 0.5, 0.3, 0, y, 0.85), MAT.bogie); // คานกลาง
   for (const wy of [-1.2, 1.2]) {
     for (const sx of [-1, 1]) {
-      P(cyl(0.46, 0.12, 'x', sx * 0.72, y + wy, 0.46), MAT.steel); // ล้อ (ขอบล่างแตะ z = 0)
-      P(cyl(0.5, 0.03, 'x', sx * 0.66, y + wy, 0.5), MAT.steel); // บังใบล้อ
+      P(cyl(0.46, 0.12, 'x', sx * 0.72, y + wy, 0.46, 18), MAT.steel); // ล้อ (ขอบล่างแตะ z = 0)
+      P(cyl(0.5, 0.03, 'x', sx * 0.66, y + wy, 0.5, 18), MAT.steel); // บังใบล้อ
+      P(cyl(0.2, 0.13, 'x', sx * 0.73, y + wy, 0.46, 10), MAT.bogie); // ดุมล้อ
     }
     P(cyl(0.08, 1.5, 'x', 0, y + wy, 0.46, 8), MAT.bogie); // เพลา
   }
 }
 
 function coachParts(len) {
-  const parts = [], half = len / 2, top = 4.05;
+  const parts = [], half = len / 2, top = 4.05, b = 0.26;
   const P = (geo, mat) => parts.push([geo, mat]);
-  P(bodyFromProfile([[-half, FLOOR], [half, FLOOR], [half, top], [-half, top]], WIDTH, 0.28), MAT.coachBody);
-  // หลังคา + เครื่องปรับอากาศ
-  P(rbox(2.5, len - 1.2, 0.12, 0.05, 0, 0, top + 0.02), MAT.roof);
-  for (const ay of [-half + 3.2, half - 3.2]) P(rbox(1.6, 2.6, 0.38, 0.12, 0, ay, top + 0.22), MAT.roofDark);
-  // ลายด้านข้าง
-  const z0 = FLOOR + 0.12, z1 = top - 0.33;
-  const tex = coachSideTextures(len - 0.6, z1 - z0);
-  for (const g of sidePanels(-half + 0.3, half - 0.3, z0, z1)) P(g, 'side');
-  // ปลายตู้: ประตูทางเชื่อม + ทางเชื่อมยาง + ข้อต่อพ่วง
+  const livery = coachLivery(len, top - FLOOR, b);
+  // ตัวรถ: [ผิวด้านข้างมีลาย, ส่วนที่เหลือสีรถ]
+  P(bodyFromProfile([[-half, FLOOR], [half, FLOOR], [half, top], [-half, top]], WIDTH, b), [livery.material(-half + b, FLOOR + b), MAT.coachBody]);
+  // หลังคาลอน + เครื่องปรับอากาศ + ช่องระบาย
+  P(rbox(2.45, len - 1.0, 0.12, 0.05, 0, 0, top + 0.02), MAT.roof);
+  for (const ay of [-half + 3.2, half - 3.2]) P(rbox(1.6, 2.6, 0.4, 0.12, 0, ay, top + 0.24), MAT.ac);
+  for (const vy of [-2.5, 0, 2.5]) P(rbox(0.5, 0.7, 0.14, 0.05, 0, vy, top + 0.12), MAT.roofDark);
+  // ปลายตู้: ประตูทางเชื่อม + ทางเชื่อมยาง (มีลอนพับ) + ข้อต่อพ่วง + ไฟท้ายเล็ก
   for (const s of [-1, 1]) {
     const ye = s * (half + 0.003);
     P(quad([s * 0.45, ye, FLOOR + 0.1], [-s * 0.45, ye, FLOOR + 0.1], [-s * 0.45, ye, FLOOR + 2.2], [s * 0.45, ye, FLOOR + 2.2]), MAT.roofDark);
-    P(rbox(1.5, 0.55, 2.35, 0.12, 0, s * (half + 0.22), FLOOR + 1.25), MAT.rubber);
+    for (let k = 0; k < 3; k++) P(rbox(1.55 - k * 0.04, 0.16, 2.4 - k * 0.04, 0.06, 0, s * (half + 0.08 + k * 0.17), FLOOR + 1.25), MAT.rubber);
     P(box(0.35, 0.6, 0.3, 0, s * (half + 0.15), 0.95), MAT.steel);
   }
-  // ใต้ท้อง: คาน + กล่องอุปกรณ์
+  // ใต้ท้อง: คาน + กล่องอุปกรณ์ + ถังลม
   P(box(2.5, len - 1, 0.35, 0, 0, FLOOR - 0.1), MAT.under);
   for (const [w, l, y] of [[1.6, 2.4, -2.2], [1.2, 1.6, 0.6], [1.8, 2.0, 3.0]]) P(rbox(w, l, 0.55, 0.06, 0, y, FLOOR - 0.5), MAT.under);
+  P(cyl(0.22, 2.2, 'y', 0.9, -4.6, FLOOR - 0.45, 12), MAT.bogie);
   bogie(parts, -half + 3.2);
   bogie(parts, half - 3.2);
-  return { parts, tex };
+  return parts;
 }
 
 function locoParts(len) {
-  const parts = [], half = len / 2, top = 4.1, cab = 2.4;
+  const parts = [], half = len / 2, top = 4.1, cab = 2.4, b = 0.22;
   const P = (geo, mat) => parts.push([geo, mat]);
-  // ตัวรถ: ห้องคนขับทั้งสองปลาย หน้าลาด + กระจกหน้าเอียง
+  const livery = locoLivery(len, top - FLOOR, b, cab);
+  // ตัวรถ: ห้องคนขับทั้งสองปลาย หน้าลาด
   const nose = [
     [-half + 0.25, FLOOR], [half - 0.25, FLOOR], [half, FLOOR + 0.5], [half, 2.75], [half - 0.75, top],
     [-half + 0.75, top], [-half, 2.75], [-half, FLOOR + 0.5],
   ];
-  P(bodyFromProfile(nose, WIDTH, 0.22), MAT.locoBody);
+  P(bodyFromProfile(nose, WIDTH, b), [livery.material(-half + b, FLOOR + b), MAT.locoBody]);
   for (const s of [-1, 1]) {
-    // กระจกหน้าเอียงตามความลาดของหัวรถ
+    // กระจกหน้าเอียงตามความลาดของหัวรถ (แบ่งสองบาน มีเสากลาง)
     const yb = s * (half + 0.012), yt = s * (half - 0.75 + 0.012);
-    P(quad([s * 1.12, yb - s * 0.04, 2.85], [-s * 1.12, yb - s * 0.04, 2.85], [-s * 1.0, yt + s * 0.08, top - 0.12], [s * 1.0, yt + s * 0.08, top - 0.12]), MAT.glass);
-    // แผงเหลืองหน้ารถ
+    for (const [xa, xb] of [[1.12, 0.05], [-0.05, -1.12]]) {
+      P(quad([s * xa, yb - s * 0.04, 2.85], [s * xb, yb - s * 0.04, 2.85], [s * xb * 0.9, yt + s * 0.08, top - 0.12], [s * xa * 0.9, yt + s * 0.08, top - 0.12]), MAT.glass);
+    }
+    // แผงเหลืองหน้ารถ + ป้ายเลข + กระจังลม
     P(quad([s * 1.3, yb, FLOOR + 0.55], [-s * 1.3, yb, FLOOR + 0.55], [-s * 1.3, yb, FLOOR + 1.35], [s * 1.3, yb, FLOOR + 1.35]), MAT.yellow);
+    P(quad([s * 0.5, yb + s * 0.003, FLOOR + 0.62], [-s * 0.5, yb + s * 0.003, FLOOR + 0.62], [-s * 0.5, yb + s * 0.003, FLOOR + 0.92], [s * 0.5, yb + s * 0.003, FLOOR + 0.92]), MAT.roofDark);
     // ไฟ: ด้านหน้า = ไฟหน้าขาว, ด้านหลัง = ไฟท้ายแดง
     const lamp = s > 0 ? MAT.headlamp : MAT.marker;
-    for (const lx of [-0.85, 0.85]) P(cyl(0.13, 0.06, 'y', lx, s * (half + 0.03), FLOOR + 1.6), lamp);
+    for (const lx of [-0.85, 0.85]) {
+      P(cyl(0.16, 0.05, 'y', lx, s * (half + 0.02), FLOOR + 1.6, 16), MAT.steel);
+      P(cyl(0.12, 0.06, 'y', lx, s * (half + 0.04), FLOOR + 1.6, 16), lamp);
+    }
     P(cyl(0.11, 0.06, 'y', 0, s * (half - 0.72), top - 0.02), lamp);
-    // กันชนหน้า (pilot) + ข้อต่อพ่วง
+    // ที่ปัดน้ำฝน
+    P(new THREE.BoxGeometry(0.04, 0.03, 0.6).rotateY(0.3).translate(s * 0.55, s * (half - 0.38), 3.25), MAT.rubber);
+    // กันชนหน้า (pilot) + ข้อต่อพ่วง + บันไดข้าง
     P(quad([s * 1.35, s * (half + 0.15), 0.35], [-s * 1.35, s * (half + 0.15), 0.35], [-s * 1.4, s * (half + 0.02), FLOOR], [s * 1.4, s * (half + 0.02), FLOOR]), MAT.under);
     P(box(0.35, 0.6, 0.3, 0, s * (half + 0.15), 0.95), MAT.steel);
+    for (const sx of [-1, 1]) P(box(0.5, 0.08, 0.5, sx * 1.2, s * (half - 1.6), FLOOR - 0.25), MAT.steel);
   }
-  // ลายด้านข้าง (ช่วงผนังตรงใต้ความลาดของหัวรถ)
-  const z0 = FLOOR + 0.1, z1 = 2.75;
-  const tex = locoSideTextures(len - 0.7, z1 - z0, cab);
-  for (const g of sidePanels(-half + 0.35, half - 0.35, z0, z1)) P(g, 'side');
-  // หลังคา: พัดลมระบายความร้อน + ท่อไอเสีย
+  // ราวจับยาวด้านข้าง
+  for (const sx of [-1, 1]) {
+    P(cyl(0.025, len - 5.4, 'y', sx * (WIDTH / 2 + 0.07), 0, FLOOR + 1.25, 6), MAT.steel);
+    for (let y = -half + 2.8; y <= half - 2.8; y += 2.6) P(cyl(0.02, 0.12, 'x', sx * (WIDTH / 2 + 0.02), y, FLOOR + 1.25, 6), MAT.steel);
+  }
+  // หลังคา: แผงหลังคา + พัดลมระบายความร้อน + ท่อไอเสีย + เสาอากาศ
   P(rbox(2.2, len - 2.2, 0.16, 0.06, 0, 0, top + 0.06), MAT.roof);
-  for (const fy of [-2.2, 0, 2.2]) P(cyl(0.55, 0.12, 'z', 0, fy, top + 0.18, 20), MAT.roofDark);
-  P(cyl(0.15, 0.4, 'z', 0.5, -3.6, top + 0.3, 10), MAT.rubber);
-  // ใต้ท้อง: คาน + ถังน้ำมัน
+  for (const fy of [-2.4, -0.4, 1.6]) {
+    P(cyl(0.6, 0.1, 'z', 0, fy, top + 0.17, 24), MAT.roofDark);
+    P(cyl(0.5, 0.11, 'z', 0, fy, top + 0.18, 24), MAT.ac);
+  }
+  P(rbox(0.5, 0.9, 0.3, 0.08, 0.55, -4.0, top + 0.2), MAT.roofDark);
+  P(cyl(0.12, 0.35, 'z', 0.55, -4.0, top + 0.5, 10), MAT.rubber);
+  P(cyl(0.02, 0.5, 'z', -0.6, half - 1.5, top + 0.3, 6), MAT.steel);
+  // ใต้ท้อง: คาน + ถังน้ำมัน (มีแถบรัด)
   P(box(2.5, len - 1.2, 0.35, 0, 0, FLOOR - 0.1), MAT.under);
   P(rbox(2.2, len - 6.8, 0.8, 0.25, 0, 0, FLOOR - 0.62), MAT.under);
+  for (const y of [-2, 0, 2]) P(box(2.24, 0.06, 0.82, 0, y, FLOOR - 0.62), MAT.bogie);
   bogie(parts, -half + 3.0);
   bogie(parts, half - 3.0);
-  return { parts, tex };
+  return parts;
 }
 
-// รวม geometry ที่ใช้วัสดุเดียวกันเป็นก้อนเดียว → ตู้ละประมาณ 10 draw call
-function build({ parts, tex }) {
-  const side = new THREE.MeshStandardMaterial({
-    map: tex.map, emissiveMap: tex.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0,
-    roughness: 0.6, metalness: 0, envMapIntensity: 0.45,
-  });
+// รวม geometry ที่ใช้วัสดุเดียวกันเป็นก้อนเดียว (ตู้ละประมาณ 10 draw call)
+// ชิ้นที่มีหลายวัสดุ (ตัวรถ) เก็บเป็น mesh แยกพร้อมกลุ่มวัสดุเดิม
+function build(parts) {
   const byMat = new Map();
-  for (const [geo, matKey] of parts) {
-    const mat = matKey === 'side' ? side : matKey;
+  const group = new THREE.Group();
+  for (const [geo, mat] of parts) {
+    if (Array.isArray(mat)) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      group.add(mesh);
+      group.userData.sideMaterial = mat[0];
+      continue;
+    }
     const g = geo.index ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
@@ -295,7 +400,6 @@ function build({ parts, tex }) {
     if (!byMat.has(mat)) byMat.set(mat, []);
     byMat.get(mat).push(g);
   }
-  const group = new THREE.Group();
   for (const [mat, geos] of byMat) {
     const merged = mergeGeometries(geos, false);
     geos.forEach((g) => g.dispose());
@@ -303,7 +407,6 @@ function build({ parts, tex }) {
     mesh.castShadow = true;
     group.add(mesh);
   }
-  group.userData.sideMaterial = side;
   return group;
 }
 
@@ -349,6 +452,7 @@ export class TrainModelLoader {
         console.warn('โหลดโมเดล GLB ไม่สำเร็จ ใช้โมเดลสำรองแทน', err);
       }
     }
+    ensureTextures();
     const loco = build(locoParts(def.loco?.length ?? 16));
     const coach = build(coachParts(def.coach?.length ?? 20));
     return { loco, coach, def, kind: 'procedural' };
@@ -358,12 +462,10 @@ export class TrainModelLoader {
     const shared = new Set(Object.values(MAT));
     object.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material && !shared.has(o.material)) {
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-          m.map?.dispose();
-          m.emissiveMap?.dispose();
-          m.dispose();
-        }
+      for (const m of [].concat(o.material || [])) {
+        if (shared.has(m)) continue;
+        m.map?.dispose(); m.emissiveMap?.dispose(); m.roughnessMap?.dispose();
+        m.dispose();
       }
     });
   }
