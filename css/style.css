@@ -24,7 +24,7 @@ html, body {
   position: fixed;
   inset: 0;
   /* ท้องฟ้าสำรอง (เห็นเมื่อแผนที่ยังไม่โหลด/ไม่รองรับ sky) */
-  background: linear-gradient(to bottom, var(--sky, #3f8fe8), var(--horizon, #d8ecff) 45%);
+  background: var(--sky, #3f8fe8);
 }
 
 /* แสงดวงอาทิตย์ */

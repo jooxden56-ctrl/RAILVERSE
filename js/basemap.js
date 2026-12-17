@@ -6,7 +6,7 @@
 
 const SAT_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const DEM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-export const TERRAIN_EXAGGERATION = 1.25; // ขยายความสูงภูเขาเล็กน้อยให้เห็นชัด
+export const TERRAIN_EXAGGERATION = 1.0; // ความสูงจริง (ถ้าขยาย พื้นที่ราบจะเป็นลอนจากค่าแกว่งของข้อมูล)
 
 let baseLayers = []; // เลเยอร์ของสไตล์แผนที่เดิม (ไม่รวมของเรา) พร้อมค่าความทึบเดิมของเส้น
 

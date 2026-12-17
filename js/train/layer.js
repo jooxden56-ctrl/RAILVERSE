@@ -9,11 +9,13 @@
 // แสง: ดวงอาทิตย์ (ทิศและสีตามเวลาจริง) + เงาของรถไฟบนพื้น + แสงท้องฟ้า + เงาสะท้อนท้องฟ้าบนตัวรถ
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.6.0';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.6.0';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.6.0';
+import { TrainModelLoader } from './model-loader.js?v=0.6.1';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.6.1';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.6.1';
 
 const maplibregl = window.maplibregl;
+const PROFILE_STEP = 40; // ระยะห่างจุดอ่านความสูงตามราง (ม.)
+const PROFILE_WINDOW = 320; // ความยาวช่วงเฉลี่ยให้รางเรียบ (ม.)
 
 // ท้องฟ้าจำลองสำหรับสร้างเงาสะท้อน (environment map)
 function skyEnvScene(sky, horizon) {
@@ -58,14 +60,39 @@ export class TrainLayer {
     this.rotation = new TrainRotationController();
     this.cars = [];
     this.ready = false;
-    this.elev = []; // ความสูงพื้นของแต่ละตู้ (ทำให้นุ่มแล้ว)
+    this.elev = []; // ความสูงของแต่ละตู้ (ทำให้นุ่มตามเวลาแล้ว)
     this.pitch = [];
+    this.profile = new Map(); // ความสูงพื้นตามแนวราง: ดัชนีจุด (ทุก PROFILE_STEP ม.) → { e, t }
   }
 
-  // ความสูงพื้นจริงจากภูมิประเทศ 3 มิติ (เมตร รวมการขยายความสูงแล้ว) — ไม่มีภูมิประเทศ = 0
-  elevationAt(p) {
-    if (!this.map.getTerrain?.()) return 0;
+  // ความสูงพื้นจริง ณ จุดเดียว (เมตร รวมการขยายความสูงแล้ว) — null = ข้อมูลยังไม่โหลด
+  sampleTerrain(d) {
+    const p = this.route.pointAt(d);
     return this.map.queryTerrainElevation([p.lng, p.lat]);
+  }
+
+  // "ระดับราง" ที่ระยะ d: เฉลี่ยความสูงพื้นตามแนวรางในช่วง ±PROFILE_WINDOW ม. (ถ่วงน้ำหนักแบบสามเหลี่ยม)
+  // รางจริงไม่ขึ้นลงตามหลุม/เนิน/ตึก/ต้นไม้ที่ปนในข้อมูลความสูง จึงต้องทำให้เรียบ
+  // ทุกตู้ใช้โปรไฟล์เดียวกัน → ตู้ต่อกันพอดี ไม่เหลื่อมเป็นขั้นบันได
+  railLevel(d) {
+    if (!this.map.getTerrain?.()) return 0;
+    const STEP = PROFILE_STEP, W = PROFILE_WINDOW, now = performance.now();
+    const i0 = Math.floor((d - W) / STEP), i1 = Math.ceil((d + W) / STEP);
+    let sum = 0, wsum = 0;
+    for (let i = i0; i <= i1; i++) {
+      const di = Math.max(0, Math.min(this.route.length, i * STEP));
+      let s = this.profile.get(i);
+      // อ่านใหม่ถ้ายังไม่มี หรือค่าเก่าเกิน 4 วินาที (ข้อมูลความสูงละเอียดขึ้นเมื่อโหลดเพิ่ม)
+      if (!s || now - s.t > 4000) {
+        const e = this.sampleTerrain(di);
+        if (e != null) { s = { e, t: now }; this.profile.set(i, s); }
+      }
+      if (!s) continue;
+      const w = 1 - Math.abs(di - d) / (W + STEP);
+      sum += s.e * w; wsum += w;
+    }
+    if (this.profile.size > 4000) this.profile.clear(); // กันหน่วยความจำโต (ระหว่างเดินทางไกล)
+    return wsum > 0 ? sum / wsum : null;
   }
 
   setState(distance, dir, speed) {
@@ -194,10 +221,11 @@ export class TrainLayer {
       const car = this.cars[i];
       const mc = maplibregl.MercatorCoordinate.fromLngLat([p.mid.lng, p.mid.lat], 0);
       const x = (mc.x - origin.x) / s, y = -(mc.y - origin.y) / s;
-      // ความสูงพื้น + ความลาด (จากโบกี้หน้า/หลัง) → รถไฟวางบนพื้นจริง ไม่ลอย ไม่จม
-      const ez = this.elevationAt(p.mid);
+      // ระดับราง + ความลาด (จากโบกี้หน้า/หลัง) → รถไฟวางบนพื้นจริง ไม่ลอย ไม่จม
+      const ez = this.railLevel(p.d);
       if (ez != null) this.elev[i] = this.elev[i] == null ? ez : this.elev[i] + (ez - this.elev[i]) * k;
-      const ef = this.elevationAt(p.front), er = this.elevationAt(p.rear);
+      const half = (p.bogieSpan / 2) * this.dir;
+      const ef = this.railLevel(p.d + half), er = this.railLevel(p.d - half);
       const pitch = ef != null && er != null ? Math.atan2(ef - er, p.bogieSpan) : 0;
       this.pitch[i] = (this.pitch[i] ?? 0) + (Math.max(-0.08, Math.min(0.08, pitch)) - (this.pitch[i] ?? 0)) * k;
       const z = this.elev[i] ?? 0;

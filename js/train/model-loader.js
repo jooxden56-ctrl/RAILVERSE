@@ -16,8 +16,8 @@ const WIDTH = 2.9;
 // ---------- วัสดุ (ใช้ร่วมกันทุกตู้) ----------
 const std = (o) => new THREE.MeshStandardMaterial(o);
 export const MAT = {
-  coachBody: std({ color: 0xeef1f4, roughness: 0.32, metalness: 0.15 }),
-  locoBody: std({ color: 0x173a78, roughness: 0.3, metalness: 0.2 }),
+  coachBody: std({ color: 0xe6e9ed, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.5 }),
+  locoBody: std({ color: 0x173a78, roughness: 0.45, metalness: 0.15, envMapIntensity: 0.6 }),
   roof: std({ color: 0xb9bec4, roughness: 0.45, metalness: 0.6 }),
   roofDark: std({ color: 0x5b6168, roughness: 0.55, metalness: 0.5 }),
   glass: std({ color: 0x1a2430, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6 }),
@@ -283,7 +283,7 @@ function locoParts(len) {
 function build({ parts, tex }) {
   const side = new THREE.MeshStandardMaterial({
     map: tex.map, emissiveMap: tex.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0,
-    roughness: 0.33, metalness: 0.12,
+    roughness: 0.6, metalness: 0, envMapIntensity: 0.45,
   });
   const byMat = new Map();
   for (const [geo, matKey] of parts) {
