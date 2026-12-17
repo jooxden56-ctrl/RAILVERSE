@@ -3,15 +3,16 @@
 //
 // ระบบพิกัด: จุดอ้างอิง (origin) = ตำแหน่งหัวรถในแต่ละเฟรม (ลดปัญหาความแม่นยำของ float32)
 //   ภายในกลุ่ม world: x = ตะวันออก, y = เหนือ, z = ขึ้น (เมตร)
-//   world ถูกพลิกแกน y (scale y = -1) ให้ตรงกับ Mercator ที่แกน y ชี้ใต้ — Three.js รู้ว่ามีการพลิก
-//   จึงกลับด้านการคัดหน้า (face culling) และคำนวณแสงได้ถูกต้อง
+//   การพลิกแกน y ให้ตรงกับ Mercator (y ชี้ใต้) ทำใน projection matrix (scale s, -s, s)
+//   ร่วมกับ matrix ของ MapLibre (ซึ่งพลิกแกนอยู่แล้ว) ผลรวมจึงไม่พลิกด้าน → ผิวด้านนอกหันหากล้องถูกต้อง
+//   (ถ้าพลิกที่ world แทน Three.js จะกลับด้านการคัดหน้าผิด ทำให้เห็นทะลุตัวรถ)
 //
 // แสง: ดวงอาทิตย์ (ทิศและสีตามเวลาจริง) + เงาของรถไฟบนพื้น + แสงท้องฟ้า + เงาสะท้อนท้องฟ้าบนตัวรถ
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.11.0';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.11.0';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.11.0';
+import { TrainModelLoader } from './model-loader.js?v=0.11.1';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.11.1';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.11.1';
 
 const maplibregl = window.maplibregl;
 const PROFILE_STEP = 40; // ระยะห่างจุดอ่านความสูงตามราง (ม.)
@@ -136,7 +137,6 @@ export class TrainLayer {
     this.camera = new THREE.Camera();
     this.scene = new THREE.Scene();
     this.world = new THREE.Group();
-    this.world.scale.set(1, -1, 1);
     this.scene.add(this.world);
 
     this.hemi = new THREE.HemisphereLight(0xdde6f4, 0x5a554c, 1.2);
@@ -259,7 +259,7 @@ export class TrainLayer {
     // ใช้วัตถุเดิมซ้ำทุกเฟรม (ลดงานเก็บขยะของเบราว์เซอร์ = ลดอาการกระตุก)
     this._m = this._m || new THREE.Matrix4();
     this._l = this._l || new THREE.Matrix4();
-    this._l.makeScale(s, s, s).setPosition(origin.x, origin.y, origin.z);
+    this._l.makeScale(s, -s, s).setPosition(origin.x, origin.y, origin.z);
     this.camera.projectionMatrix.fromArray(matrix).multiply(this._l);
 
     this.renderer.resetState();

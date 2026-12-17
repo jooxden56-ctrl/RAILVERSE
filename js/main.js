@@ -1,17 +1,17 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.11.0';
-import { Route } from './geo.js?v=0.11.0';
-import { TrainLayer } from './train/layer.js?v=0.11.0';
-import { TrainAnimationController } from './train/controllers.js?v=0.11.0';
-import { MODEL_SCALE } from './train/models.js?v=0.11.0';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.11.0';
-import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.11.0';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.11.0';
-import { initUI, bounce } from './ui.js?v=0.11.0';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.11.0';
+import { ROUTES } from './routes.js?v=0.11.1';
+import { Route } from './geo.js?v=0.11.1';
+import { TrainLayer } from './train/layer.js?v=0.11.1';
+import { TrainAnimationController } from './train/controllers.js?v=0.11.1';
+import { MODEL_SCALE } from './train/models.js?v=0.11.1';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.11.1';
+import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.11.1';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.11.1';
+import { initUI, bounce } from './ui.js?v=0.11.1';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.11.1';
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.11.1';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
