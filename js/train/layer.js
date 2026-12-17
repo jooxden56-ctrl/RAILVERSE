@@ -10,9 +10,9 @@
 // แสง: ดวงอาทิตย์ (ทิศและสีตามเวลาจริง) + เงาของรถไฟบนพื้น + แสงท้องฟ้า + เงาสะท้อนท้องฟ้าบนตัวรถ
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.11.1';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.11.1';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.11.1';
+import { TrainModelLoader } from './model-loader.js?v=0.12.0';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.12.0';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.12.0';
 
 const maplibregl = window.maplibregl;
 const PROFILE_STEP = 40; // ระยะห่างจุดอ่านความสูงตามราง (ม.)
@@ -266,5 +266,23 @@ export class TrainLayer {
     // ให้ขนาดพื้นที่วาดตรงกับแผนที่เสมอ (เช่น หลังหมุนจอ)
     this.renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     this.renderer.render(this.scene, this.camera);
+    this.measureHorizon(gl);
+  }
+
+  // หาขอบบนของพื้นแผนที่บนจอ (แถวแรกจากบนที่ไม่โปร่งใส) — ใช้วางท้องฟ้า/ดวงอาทิตย์ให้ตรงขอบฟ้าที่เห็นจริง
+  // อ่านพิกเซลแค่คอลัมน์เดียว ทุก ~1 วินาที
+  measureHorizon(gl) {
+    const now = performance.now();
+    if (now - (this._lastEdge || 0) < 1000) return;
+    this._lastEdge = now;
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    if (!this._px || this._px.length !== H * 4) this._px = new Uint8Array(H * 4);
+    try {
+      gl.readPixels(Math.floor(W / 2), 0, 1, H, gl.RGBA, gl.UNSIGNED_BYTE, this._px);
+    } catch { return; }
+    let row = H - 1; // แถวบนสุดของภาพ = index H-1 (WebGL นับจากล่าง)
+    while (row > 0 && this._px[row * 4 + 3] < 8) row--;
+    const cssH = this.map.getContainer().clientHeight;
+    this.edgeY = ((H - 1 - row) / H) * cssH;
   }
 }

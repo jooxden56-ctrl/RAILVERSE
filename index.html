@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=0.11.1" />
+  <link rel="stylesheet" href="css/style.css?v=0.12.0" />
   <script type="importmap">
     {
       "imports": {
@@ -104,6 +104,12 @@
       </div>
     </div>
     <div class="group">
+      <div class="glabel">ท้องฟ้า</div>
+      <div class="segmented" id="segSky">
+        <button data-v="auto">ตามเวลา</button><button data-v="day">ฟ้าใส</button><button data-v="miami">Miami</button><button data-v="night">กลางคืน</button>
+      </div>
+    </div>
+    <div class="group">
       <div class="glabel">มุมกล้อง</div>
       <div class="segmented" id="segCam">
         <button data-v="follow">ตามหลัง</button><button data-v="cinematic">ภาพยนตร์</button><button data-v="top">บนฟ้า</button><button data-v="free">อิสระ</button>
@@ -142,7 +148,7 @@
     function railversePreview() {
       if (railversePreviewed) return; railversePreviewed = true;
       var $ = function (id) { return document.getElementById(id); };
-      import('./js/ui.js?v=0.11.1').then(function (m) {
+      import('./js/ui.js?v=0.12.0').then(function (m) {
         m.initUI({ mapEl: $('map'), onToggleSheet: function () { $('hud').classList.toggle('open'); m.bounce($('hud')); } });
       });
       $('timeline').innerHTML = ['กรุงเทพอภิวัฒน์', 'ดอนเมือง', 'รังสิต', 'อยุธยา', 'ชุมทางบ้านภาชี'].map(function (n, i) {
@@ -155,6 +161,15 @@
         seg.querySelectorAll('button').forEach(function (b) { b.onclick = function () { seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('sel', x === b); }); }; });
       });
       $('glassSlider').oninput = function () { document.documentElement.style.setProperty('--tint', this.value / 100); };
+      // ดูธีมท้องฟ้าในโหมดพรีวิว: ?uipreview&sky=miami
+      var sk = (location.search.match(/sky=(\w+)/) || [])[1];
+      if (sk) import('./js/sky.js?v=0.12.0').then(function (m) {
+        var t = m.SKY_THEMES[sk]; if (!t || !t.pal) return; var r = document.documentElement.style, p = t.pal;
+        r.setProperty('--sky', p.sky); r.setProperty('--sky-mid', p.skyMid); r.setProperty('--horizon', p.horizon); r.setProperty('--edge', '46vh');
+        r.setProperty('--stars', p.stars ? 1 : 0); r.setProperty('--sun-core', p.sunCore || '#fff'); r.setProperty('--sun-glow', p.sunGlow || p.sunColor);
+        var el = $('sun'); if (t.sun && t.sun.ahead) { el.classList.add('big'); el.style.opacity = 1; el.style.transform = 'translate(' + (innerWidth / 2) + 'px,' + (innerHeight * 0.46 - 18) + 'px)'; }
+        $('map').style.background = 'linear-gradient(to bottom, transparent 46vh, #3d4a35 46vh, #2c3826)'; // พื้นจำลอง
+      });
       $('speed').textContent = '87'; $('nextStation').textContent = 'ดอนเมือง'; $('nextInfo').textContent = 'อีก 4.2 กม. · ~3 นาที';
     }
     window.addEventListener('error', function (e) { if (e.message === 'Script error.' && !e.error) return; railverseFail(e.message || (e.target && e.target.src) || 'error'); });
@@ -162,7 +177,7 @@
     if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
   </script>
   <script type="module">
-    import('./js/main.js?v=0.11.1').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
+    import('./js/main.js?v=0.12.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
   </script>
 </body>
 </html>

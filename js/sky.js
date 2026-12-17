@@ -46,9 +46,11 @@ export function skyPalette(altitude) {
   while (i < KEYS.length - 2 && altitude > KEYS[i + 1].alt) i++;
   const a = KEYS[i], b = KEYS[i + 1];
   const t = Math.max(0, Math.min(1, (altitude - a.alt) / (b.alt - a.alt)));
+  const sky = mix(a.sky, b.sky, t), horizon = mix(a.horizon, b.horizon, t);
   return {
-    sky: mix(a.sky, b.sky, t),
-    horizon: mix(a.horizon, b.horizon, t),
+    sky,
+    skyMid: mix(sky, horizon, 0.45),
+    horizon,
     sunColor: mix(a.sun, b.sun, t),
     sunIntensity: lerp(a.sunI, b.sunI, t),
     ambient: mix(a.amb, b.amb, t),
@@ -68,3 +70,25 @@ export function makeClock(param) {
   })();
   return () => new Date(Date.now() + offset);
 }
+
+// ---------- ธีมท้องฟ้า (เลือกได้ในหน้าตั้งค่า) ----------
+// auto = ตามเวลาจริง / ธีมอื่นใช้สีคงที่ และกำหนดตำแหน่งดวงอาทิตย์เอง:
+//   sun.ahead = ดวงอาทิตย์อยู่ด้านหน้ากล้องเสมอ (ใช้กับ Miami ให้เห็นพระอาทิตย์ตกตลอด)
+export const SKY_THEMES = {
+  auto: { label: 'ตามเวลาจริง' },
+  day: {
+    label: 'ฟ้าใส',
+    pal: { sky: '#1f78e0', skyMid: '#5aa6f2', horizon: '#d4ebff', sunColor: '#fff4e2', sunIntensity: 3.0, ambient: '#d8e4f4', ambientIntensity: 1.4, night: 0, fog: '#cfe6ff' },
+    sun: { altitude: 55, bearingFromCamera: 140 },
+  },
+  miami: {
+    label: 'Miami',
+    pal: { sky: '#24125a', skyMid: '#d23d8e', horizon: '#ffb26b', sunColor: '#ff9e70', sunIntensity: 2.3, ambient: '#e0a3c8', ambientIntensity: 1.15, night: 0.3, fog: '#ff9e8c', sunCore: '#fff3c4', sunGlow: '#ff6f91' },
+    sun: { altitude: 2.5, bearingFromCamera: 0, ahead: true, big: true },
+  },
+  night: {
+    label: 'กลางคืน',
+    pal: { sky: '#03071a', skyMid: '#0b1636', horizon: '#1c2a52', sunColor: '#8fa6ff', sunIntensity: 0.25, ambient: '#3b4a78', ambientIntensity: 0.6, night: 1, fog: '#1c2a52', stars: true },
+    sun: null,
+  },
+};

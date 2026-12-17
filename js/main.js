@@ -1,17 +1,17 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.11.1';
-import { Route } from './geo.js?v=0.11.1';
-import { TrainLayer } from './train/layer.js?v=0.11.1';
-import { TrainAnimationController } from './train/controllers.js?v=0.11.1';
-import { MODEL_SCALE } from './train/models.js?v=0.11.1';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.11.1';
-import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.11.1';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.11.1';
-import { initUI, bounce } from './ui.js?v=0.11.1';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.11.1';
+import { ROUTES } from './routes.js?v=0.12.0';
+import { Route } from './geo.js?v=0.12.0';
+import { TrainLayer } from './train/layer.js?v=0.12.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.12.0';
+import { MODEL_SCALE } from './train/models.js?v=0.12.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.12.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.12.0';
+import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.12.0';
+import { initUI, bounce } from './ui.js?v=0.12.0';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.12.0';
 
-export const VERSION = '0.11.1';
+export const VERSION = '0.12.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
@@ -210,17 +210,29 @@ const quality = {
 // ---------- ท้องฟ้าและดวงอาทิตย์ (ตามเวลาจริงและพิกัดของรถไฟ) ----------
 const clock = makeClock(params.get('time'));
 let sun = null;
+let skyTheme = 'auto';
+try { skyTheme = params.get('sky') || localStorage.getItem('railverse.sky') || 'auto'; } catch { /* โหมดส่วนตัว */ }
+if (!SKY_THEMES[skyTheme]) skyTheme = 'auto';
+
 function updateSky() {
-  const p = route.pointAt(state.distance);
-  const pos = sunPosition(clock(), p.lat, p.lng);
-  const pal = skyPalette(pos.altitude);
-  sun = { ...pos, pal };
+  const theme = SKY_THEMES[skyTheme];
+  let pos, pal;
+  if (theme.pal) {
+    // ธีมคงที่: ดวงอาทิตย์อยู่ตามทิศที่กำหนดเทียบกับกล้อง
+    pal = theme.pal;
+    pos = theme.sun ? { bearing: (map.getBearing() + theme.sun.bearingFromCamera + 360) % 360, altitude: theme.sun.altitude } : { bearing: 0, altitude: -20 };
+  } else {
+    const p = route.pointAt(state.distance);
+    pos = sunPosition(clock(), p.lat, p.lng);
+    pal = skyPalette(pos.altitude);
+  }
+  sun = { ...pos, pal, theme };
   if (map.setSky) {
     map.setSky({
       // ท้องฟ้าวาดด้วย CSS ด้านหลังแผนที่ (ไล่สีทั้งจอ ไม่มีรอยต่อ) — แผนที่ทำแค่หมอกที่ขอบฟ้า
       'sky-color': 'rgba(0,0,0,0)',
       'horizon-color': 'rgba(0,0,0,0)',
-      'fog-color': pal.horizon,
+      'fog-color': pal.fog || pal.horizon,
       'sky-horizon-blend': 0,
       'horizon-fog-blend': 1,
       'fog-ground-blend': 0.8, // หมอกเฉพาะที่ไกลๆ
@@ -229,8 +241,19 @@ function updateSky() {
   }
   if (map.getLayer('night-tint')) map.setPaintProperty('night-tint', 'fill-opacity', pal.night * 0.55);
   trainLayer.setLighting(pal, pos.bearing, pos.altitude);
-  document.documentElement.style.setProperty('--sky', pal.sky);
-  document.documentElement.style.setProperty('--horizon', pal.horizon);
+  const root = document.documentElement.style;
+  root.setProperty('--sky', pal.sky);
+  root.setProperty('--sky-mid', pal.skyMid);
+  root.setProperty('--horizon', pal.horizon);
+  root.setProperty('--stars', pal.stars ? '1' : String(Math.max(0, pal.night - 0.6) * 2.5));
+  root.setProperty('--sun-core', pal.sunCore || '#fffdf6');
+  root.setProperty('--sun-glow', pal.sunGlow || pal.sunColor);
+  document.body.dataset.sky = skyTheme;
+}
+function setSkyTheme(v) {
+  skyTheme = SKY_THEMES[v] ? v : 'auto';
+  try { localStorage.setItem('railverse.sky', skyTheme); } catch { /* โหมดส่วนตัว */ }
+  if (map.isStyleLoaded()) updateSky();
 }
 
 // แสงดวงอาทิตย์บนจอ: คำนวณตำแหน่งจากทิศ/มุมสูงของดวงอาทิตย์เทียบกับมุมกล้อง
@@ -240,14 +263,21 @@ function updateSunGlow() {
   if (!sun || !el.style) return;
   const w = map.getContainer().clientWidth, h = map.getContainer().clientHeight;
   const f = h / 2 / Math.tan(VFOV / 2);
-  const rel = ((sun.bearing - map.getBearing() + 540) % 360) - 180;
+  // ขอบฟ้าที่มองเห็นจริง (ขอบบนของพื้นแผนที่) วัดจากภาพทุก ~1 วินาทีใน TrainLayer
+  const edge = trainLayer.edgeY;
+  if (edge != null) document.documentElement.style.setProperty('--edge', `${Math.round(edge)}px`);
+  const ahead = sun.theme?.sun?.ahead;
+  const bearing = ahead ? map.getBearing() + sun.theme.sun.bearingFromCamera : sun.bearing;
+  const rel = ((bearing - map.getBearing() + 540) % 360) - 180;
   const above = sun.altitude + 90 - map.getPitch(); // มุมเหนือกึ่งกลางจอ (องศา)
-  const visible = sun.altitude > -2 && Math.abs(rel) < 75 && above < 80;
-  el.style.opacity = visible ? Math.min(1, (sun.altitude + 2) / 6) * (1 - sun.pal.night * 0.8) : 0;
+  const visible = sun.altitude > -2 && Math.abs(rel) < 75 && (ahead || above < 80);
+  el.style.opacity = visible ? Math.min(1, (sun.altitude + 2) / 6) * (ahead ? 1 : 1 - sun.pal.night * 0.8) : 0;
+  el.classList.toggle('big', !!sun.theme?.sun?.big);
   if (!visible) return;
   const x = w / 2 + f * Math.tan((rel * Math.PI) / 180);
   const yc = (h + (map.getPadding?.().top || 0)) / 2;
-  const y = yc - f * Math.tan((above * Math.PI) / 180);
+  // ธีมพระอาทิตย์ตก: วางดวงอาทิตย์ให้จมขอบฟ้าที่มองเห็นครึ่งหนึ่ง (พื้นแผนที่บังส่วนล่างไว้)
+  const y = ahead && edge != null ? edge - 18 : yc - f * Math.tan((above * Math.PI) / 180);
   el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   el.style.setProperty('--sun', sun.pal.sunColor);
 }
@@ -326,7 +356,7 @@ function tick(now) {
     terrain.update(state.distance);
   }
   skyTimer += dt;
-  if (skyTimer > 10 && map.isStyleLoaded()) {
+  if ((skyTimer > 10 || (SKY_THEMES[skyTheme].sun && skyTimer > 0.5)) && map.isStyleLoaded()) {
     skyTimer = 0;
     updateSky();
   }
@@ -413,6 +443,7 @@ function updateStatus() {
   $('btnCam').classList.toggle('on', camera.mode === 'free');
   selectSegment('segView', basemap);
   selectSegment('segRoute', route.def.id);
+  selectSegment('segSky', skyTheme);
   selectSegment('segCam', camera.mode);
   selectSegment('segQuality', quality.locked ? String(quality.level) : 'auto');
 }
@@ -489,6 +520,7 @@ onSegment('segView', (v) => {
   try { localStorage.setItem('railverse.view2', basemap); } catch { /* โหมดส่วนตัว */ }
 });
 onSegment('segCam', (v) => camera.setMode(v));
+onSegment('segSky', (v) => setSkyTheme(v));
 // ปุ่มเลือกเส้นทาง (สร้างจากรายการเส้นทาง)
 {
   const seg = document.getElementById('segRoute');
