@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<title>RAILVERSE — Model self-test</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+<style>body{font:14px system-ui;margin:16px;background:#0b1020;color:#e8ecf5} pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<h1>Model self-test</h1>
+<p>สร้างโมเดลรถไฟ (ไม่ต้องใช้ WebGL) แล้วตรวจขนาด ตำแหน่งล้อ จำนวน draw call และข้อผิดพลาด</p>
+<pre id="out">running…</pre>
+<script type="module">
+import * as THREE from 'three';
+import { TrainModelLoader } from '../js/train/model-loader.js';
+import { TRAIN_MODELS } from '../js/train/models.js';
+import { sunPosition, skyPalette } from '../js/sky.js';
+const out = [];
+const ok = (cond, msg) => out.push((cond ? 'PASS ' : 'FAIL ') + msg);
+try {
+  const { loco, coach, kind } = await new TrainModelLoader().load(TRAIN_MODELS.placeholder);
+  ok(kind === 'procedural', 'kind ' + kind);
+  for (const [name, obj, len] of [['loco', loco, 16], ['coach', coach, 20]]) {
+    obj.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(obj);
+    const s = bb.getSize(new THREE.Vector3());
+    let tris = 0, meshes = 0, badNormals = 0;
+    obj.traverse((o) => {
+      if (!o.isMesh) return;
+      meshes++;
+      const g = o.geometry;
+      tris += g.attributes.position.count / 3;
+      const n = g.attributes.normal.array;
+      for (let i = 0; i < n.length; i++) if (!Number.isFinite(n[i])) { badNormals++; break; }
+    });
+    out.push(`${name}: size x=${s.x.toFixed(2)} y=${s.y.toFixed(2)} z=${s.z.toFixed(2)} minZ=${bb.min.z.toFixed(3)} meshes(draw calls)=${meshes} tris=${tris}`);
+    ok(Math.abs(bb.min.z) < 0.01, `${name} wheels touch ground (minZ≈0)`);
+    ok(s.x > 2.8 && s.x < 3.2, `${name} width ≈ 2.9–3.0 m`);
+    ok(s.y > len - 0.1 && s.y < len + 1.2, `${name} length ≈ ${len} m (+ couplers)`);
+    ok(s.z > 4 && s.z < 4.8, `${name} height ≈ 4.1–4.5 m`);
+    ok(meshes <= 14, `${name} draw calls ≤ 14`);
+    ok(badNormals === 0, `${name} normals finite`);
+    // ตรวจว่าแผ่นลายข้างหันออกนอกตัวรถ
+    const side = [];
+    obj.traverse((o) => { if (o.isMesh && o.material.map) side.push(o); });
+    ok(side.length === 1, `${name} has 1 textured side mesh`);
+    if (side[0]) {
+      const p = side[0].geometry.attributes.position.array, n = side[0].geometry.attributes.normal.array;
+      let outward = true;
+      for (let i = 0; i < p.length; i += 3) if (Math.sign(p[i]) !== Math.sign(n[i])) outward = false;
+      ok(outward, `${name} side panels face outward`);
+      const c = side[0].material.map.image;
+      out.push(`  side texture ${c.width}x${c.height}`);
+    }
+  }
+  const sp = sunPosition(new Date('2026-12-17T10:00:00+07:00'), 18.78, 98.99);
+  out.push(`sun Chiang Mai 10:00 → bearing ${sp.bearing.toFixed(1)}°, altitude ${sp.altitude.toFixed(1)}°`);
+  ok(sp.bearing > 120 && sp.bearing < 160 && sp.altitude > 30 && sp.altitude < 45, 'sun position plausible (SE, ~37°)');
+  const night = skyPalette(-20), noon = skyPalette(60), dusk = skyPalette(1);
+  out.push(`palette night ${night.sky} n=${night.night} · dusk ${dusk.horizon} · noon ${noon.sky} sunI=${noon.sunIntensity}`);
+} catch (e) {
+  out.push('ERROR ' + (e.stack || e.message));
+}
+out.push('DONE');
+document.getElementById('out').textContent = out.join('\n');
+</script>
+</body>
+</html>

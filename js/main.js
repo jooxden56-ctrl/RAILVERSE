@@ -1,14 +1,15 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.4.0';
-import { Route } from './geo.js?v=0.4.0';
-import { TrainLayer } from './train/layer.js?v=0.4.0';
-import { TrainAnimationController } from './train/controllers.js?v=0.4.0';
-import { MODEL_SCALE } from './train/models.js?v=0.4.0';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.4.0';
-import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.4.0';
+import { ROUTES } from './routes.js?v=0.5.0';
+import { Route } from './geo.js?v=0.5.0';
+import { TrainLayer } from './train/layer.js?v=0.5.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.5.0';
+import { MODEL_SCALE } from './train/models.js?v=0.5.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.5.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.5.0';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.5.0';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {} }, style: {}, querySelector: () => ({}) };
 const $ = (id) => document.getElementById(id) || noop;
@@ -121,10 +122,59 @@ map.on('style.load', () => {
     paint: { 'text-color': '#1b2433', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
   });
 
+  // ชั้นสีเวลากลางคืน: มืดลงเฉพาะแผนที่ (อยู่ใต้รถไฟ ไม่บังไฟรถ)
+  map.addSource('night', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } });
+  map.addLayer({ id: 'night-tint', type: 'fill', source: 'night', paint: { 'fill-color': '#0c1636', 'fill-opacity': 0 } }, 'route-bed');
+
   map.addLayer(trainLayer);
+  updateSky();
   window.railverseLoaded = true;
   setTimeout(() => $('loading').classList.add('done'), 300);
 });
+
+// ---------- ท้องฟ้าและดวงอาทิตย์ (ตามเวลาจริงและพิกัดของรถไฟ) ----------
+const clock = makeClock(params.get('time'));
+let sun = null;
+function updateSky() {
+  const p = route.pointAt(state.distance);
+  const pos = sunPosition(clock(), p.lat, p.lng);
+  const pal = skyPalette(pos.altitude);
+  sun = { ...pos, pal };
+  if (map.setSky) {
+    map.setSky({
+      'sky-color': pal.sky,
+      'horizon-color': pal.horizon,
+      'fog-color': pal.horizon,
+      'sky-horizon-blend': 0.7,
+      'horizon-fog-blend': 0.8,
+      'fog-ground-blend': 0.5,
+      'atmosphere-blend': 0.8,
+    });
+  }
+  if (map.getLayer('night-tint')) map.setPaintProperty('night-tint', 'fill-opacity', pal.night * 0.55);
+  trainLayer.setLighting(pal, pos.bearing, pos.altitude);
+  document.documentElement.style.setProperty('--sky', pal.sky);
+  document.documentElement.style.setProperty('--horizon', pal.horizon);
+}
+
+// แสงดวงอาทิตย์บนจอ: คำนวณตำแหน่งจากทิศ/มุมสูงของดวงอาทิตย์เทียบกับมุมกล้อง
+const VFOV = 36.87 * (Math.PI / 180); // มุมมองแนวตั้งของ MapLibre
+function updateSunGlow() {
+  const el = $('sun');
+  if (!sun || !el.style) return;
+  const w = map.getContainer().clientWidth, h = map.getContainer().clientHeight;
+  const f = h / 2 / Math.tan(VFOV / 2);
+  const rel = ((sun.bearing - map.getBearing() + 540) % 360) - 180;
+  const above = sun.altitude + 90 - map.getPitch(); // มุมเหนือกึ่งกลางจอ (องศา)
+  const visible = sun.altitude > -2 && Math.abs(rel) < 75 && above < 80;
+  el.style.opacity = visible ? Math.min(1, (sun.altitude + 2) / 6) * (1 - sun.pal.night * 0.8) : 0;
+  if (!visible) return;
+  const x = w / 2 + f * Math.tan((rel * Math.PI) / 180);
+  const yc = (h + (map.getPadding?.().top || 0)) / 2;
+  const y = yc - f * Math.tan((above * Math.PI) / 180);
+  el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  el.style.setProperty('--sun', sun.pal.sunColor);
+}
 
 // ---------- โหมด GPS / จำลอง ----------
 function setMode(mode) {
@@ -147,6 +197,7 @@ function setMode(mode) {
 // ---------- ลูปหลัก ----------
 let last = performance.now();
 let hudTimer = 0;
+let skyTimer = 0;
 let rafId = null;
 
 function tick(now) {
@@ -189,6 +240,12 @@ function tick(now) {
   const head = route.pointAt(state.distance);
   camera.update(focus, (head.bearing + (state.dir < 0 ? 180 : 0)) % 360, dt);
   map.triggerRepaint();
+  updateSunGlow();
+  skyTimer += dt;
+  if (skyTimer > 10 && map.isStyleLoaded()) {
+    skyTimer = 0;
+    updateSky();
+  }
 
   hudTimer += dt;
   if (hudTimer > 0.25) {
@@ -319,4 +376,4 @@ if (params.get('mode') === 'gps') setMode('gps');
 rafId = requestAnimationFrame(frame);
 
 // สำหรับทดสอบผ่านคอนโซล
-window.railverse = { VERSION, state, route, map, sim, gps, camera, trainLayer };
+window.railverse = { VERSION, state, route, map, sim, gps, camera, trainLayer, getSun: () => sun };
