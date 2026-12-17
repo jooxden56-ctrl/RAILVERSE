@@ -441,6 +441,7 @@ $('btnDir').onclick = () => sim.reverse();
 
 // ---------- แผ่นตั้งค่า ----------
 function openSettings(show) {
+  if (show) $('hud').classList.remove('open'); // เก็บรายชื่อสถานีก่อนเปิดตั้งค่า
   $('settings').classList.toggle('show', show);
   $('scrim').classList.toggle('show', show);
   $('settings').setAttribute?.('aria-hidden', show ? 'false' : 'true');

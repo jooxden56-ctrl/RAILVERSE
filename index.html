@@ -144,7 +144,7 @@
       $('timeline').innerHTML = ['กรุงเทพอภิวัฒน์', 'ดอนเมือง', 'รังสิต', 'อยุธยา', 'ชุมทางบ้านภาชี'].map(function (n, i) {
         return '<li class="' + (i < 1 ? 'passed' : i === 1 ? 'next' : '') + '"><span class="dot"></span><span class="name">' + n + '</span><span class="meta">' + (i ? (i * 12) + ' กม.' : '') + '</span></li>';
       }).join('');
-      $('btnSettings').onclick = function () { $('settings').classList.add('show'); $('scrim').classList.add('show'); };
+      $('btnSettings').onclick = function () { $('hud').classList.remove('open'); $('settings').classList.add('show'); $('scrim').classList.add('show'); };
       $('scrim').onclick = $('btnSettingsClose').onclick = function () { $('settings').classList.remove('show'); $('scrim').classList.remove('show'); };
       document.querySelectorAll('.segmented').forEach(function (seg) {
         seg.querySelector('button').classList.add('sel');

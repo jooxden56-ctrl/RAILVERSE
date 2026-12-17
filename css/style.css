@@ -386,3 +386,18 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.35); backg
 /* ให้นิ้วลากการ์ด/แถบเครื่องมือได้เอง ไม่ให้เบราว์เซอร์แย่งไปเลื่อนหน้า */
 .sheet, .toolbar, .top { touch-action: none; }
 .timeline { touch-action: pan-y; }
+
+/* แผ่นตั้งค่าเป็นกระจกฝ้าหนากว่า (อ่านง่าย ไม่เห็นการ์ดด้านหลังทะลุ) — เหมือน sheet ของ iOS */
+.settings.glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 40%),
+    rgba(22, 26, 38, calc(0.62 + var(--tint) * 0.3));
+  -webkit-backdrop-filter: blur(30px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(30px) saturate(190%) brightness(1.05);
+}
+.scrim.show { background: rgba(0, 0, 0, 0.32); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+
+/* ตัวหนังสือเล็กบนแก้วใส: เข้มขึ้นและมีเงา ให้อ่านได้บนพื้นหลังสว่าง */
+:root { --text-2: rgba(255, 255, 255, 0.86); --text-3: rgba(255, 255, 255, 0.7); }
+.label, .unit, .ends, .tool .lbl, .sub, .timeline .meta { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 8px rgba(0, 0, 0, calc(0.35 - var(--tint) * 0.3)); font-weight: 600; }
+.station, .speed .num { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 12px rgba(0, 0, 0, calc(0.3 - var(--tint) * 0.25)); }
