@@ -4,7 +4,7 @@
 //         และใช้เป็นเส้นทางจำลองถ้ายังไม่มีข้อมูลรางจริง)
 // track:  แนวรางจริงจาก OpenStreetMap (ถ้ามี) — ถ้าไม่มีจะแสดงเป็น "เส้นทางจำลอง"
 
-import { NORTHERN_TRACK } from './data/northern.js?v=0.6.2';
+import { NORTHERN_TRACK } from './data/northern.js?v=0.7.0';
 
 export const ROUTES = [
   {
@@ -13,6 +13,9 @@ export const ROUTES = [
     color: '#ff8a3d',
     // ความเร็วเฉลี่ยที่ใช้ในโหมดจำลอง (กม./ชม.)
     cruiseKmh: 90,
+    // ช่วงที่เป็นภูเขา (ระยะตามราง ม.) — เปิดภูมิประเทศ 3 มิติเฉพาะช่วงนี้ ที่ราบปิดไว้เพื่อความลื่น
+    // อุตรดิตถ์–ศิลาอาสน์–เด่นชัย–ลำปาง–ขุนตาน–ลำพูน–เชียงใหม่
+    terrainZones: [[470000, 746000]],
     track: NORTHERN_TRACK,
     points: [
       { c: [100.5400, 13.8040], th: 'กรุงเทพอภิวัฒน์', en: 'Krung Thep Aphiwat' },

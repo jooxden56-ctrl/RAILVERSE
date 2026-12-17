@@ -1,16 +1,16 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.6.2';
-import { Route } from './geo.js?v=0.6.2';
-import { TrainLayer } from './train/layer.js?v=0.6.2';
-import { TrainAnimationController } from './train/controllers.js?v=0.6.2';
-import { MODEL_SCALE } from './train/models.js?v=0.6.2';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.6.2';
-import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.6.2';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.6.2';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.6.2';
+import { ROUTES } from './routes.js?v=0.7.0';
+import { Route } from './geo.js?v=0.7.0';
+import { TrainLayer } from './train/layer.js?v=0.7.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.7.0';
+import { MODEL_SCALE } from './train/models.js?v=0.7.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.7.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.7.0';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.7.0';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.7.0';
 
-export const VERSION = '0.6.2';
+export const VERSION = '0.7.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {} }, style: {}, querySelector: () => ({}) };
 const $ = (id) => document.getElementById(id) || noop;
@@ -67,6 +67,8 @@ map.on('style.load', () => {
   setupBasemap(map);
   setBasemapMode(map, basemap);
   terrain = new AdaptiveTerrain(map, route, { onChange: () => trainLayer.profile.clear() });
+  terrain.update(state.distance, true);
+  quality.apply();
 
   // ความกว้างเส้นเป็น "เมตรจริง" เมื่อซูมใกล้ (คูณขนาดโมเดลที่ขยายไว้)
   const meters = (m) => ['interpolate', ['exponential', 2], ['zoom'], 8, 1.5, 14, Math.max(1.5, m * 0.108), 20, m * 6.9];
@@ -143,6 +145,36 @@ function toggleBasemap() {
   try { localStorage.setItem('railverse.view2', basemap); } catch { /* โหมดส่วนตัว */ }
   updateStatus();
 }
+
+// ---------- ปรับคุณภาพภาพอัตโนมัติตามความลื่นจริงของเครื่อง ----------
+// วัดเวลาต่อเฟรมเฉลี่ย ถ้าช้า (< ~45 fps) ลดคุณภาพทีละขั้น ถ้าลื่นต่อเนื่องค่อยเพิ่มกลับ
+//   0: เต็ม  1: เงาละเอียดน้อยลง + ความละเอียดจอ 1.5  2: ไม่มีเงา + ความละเอียดจอ 1.25 + ปิดภูมิประเทศ 3 มิติ
+const quality = {
+  level: Math.max(0, Math.min(2, parseInt(params.get('q'), 10) || 0)),
+  locked: params.has('q'),
+  acc: 0, frames: 0, goodFor: 0,
+  apply() {
+    const dpr = window.devicePixelRatio || 1;
+    map.setPixelRatio(Math.min(dpr, [2, 1.5, 1.25][this.level]));
+    trainLayer.setQuality(this.level);
+    if (terrain) {
+      terrain.enabled = this.level < 2;
+      terrain.update(state.distance, true);
+    }
+  },
+  sample(dt) {
+    if (this.locked || document.hidden) return;
+    this.acc += dt; this.frames++;
+    if (this.acc < 2) return;
+    const ms = (this.acc / this.frames) * 1000;
+    this.acc = 0; this.frames = 0;
+    if (ms > 22 && this.level < 2) { this.level++; this.goodFor = 0; this.apply(); }
+    else if (ms < 15) {
+      this.goodFor += 2;
+      if (this.goodFor >= 20 && this.level > 0) { this.level--; this.goodFor = 0; this.apply(); }
+    } else this.goodFor = 0;
+  },
+};
 
 // ---------- ท้องฟ้าและดวงอาทิตย์ (ตามเวลาจริงและพิกัดของรถไฟ) ----------
 const clock = makeClock(params.get('time'));
@@ -256,8 +288,9 @@ function tick(now) {
   camera.update(focus, (head.bearing + (state.dir < 0 ? 180 : 0)) % 360, dt);
   map.triggerRepaint();
   updateSunGlow();
+  quality.sample(dt);
   terrainTimer += dt;
-  if (terrain && terrainTimer > 1.5) {
+  if (terrain && terrainTimer > 0.5) {
     terrainTimer = 0;
     terrain.update(state.distance);
   }
@@ -398,4 +431,4 @@ if (params.get('mode') === 'gps') setMode('gps');
 rafId = requestAnimationFrame(frame);
 
 // สำหรับทดสอบผ่านคอนโซล
-window.railverse = { VERSION, state, route, map, sim, gps, camera, trainLayer, getSun: () => sun };
+window.railverse = { VERSION, state, route, map, sim, gps, camera, trainLayer, quality, getSun: () => sun, getTerrain: () => terrain };

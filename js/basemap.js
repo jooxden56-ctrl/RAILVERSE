@@ -6,7 +6,6 @@
 
 const SAT_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const DEM_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-export const TERRAIN_EXAGGERATION = 0.1; // เริ่มแบน แล้ว AdaptiveTerrain จะปรับตามพื้นที่
 
 let baseLayers = []; // เลเยอร์ของสไตล์แผนที่เดิม (ไม่รวมของเรา) พร้อมค่าความทึบเดิมของเส้น
 
@@ -48,7 +47,7 @@ export function setupBasemap(map) {
     paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#3d3a33', 'hillshade-highlight-color': '#ffffff' },
   }, afterBackground);
 
-  map.setTerrain({ source: 'terrain-dem', exaggeration: TERRAIN_EXAGGERATION });
+  // ภูมิประเทศ 3 มิติจะถูกเปิด/ปิดตามเขตภูเขาโดย AdaptiveTerrain
 }
 
 const vis = (map, id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
@@ -71,6 +70,7 @@ export function setBasemapMode(map, mode) {
   for (const { id, type, lineOpacity } of baseLayers) {
     if (type === 'fill-extrusion') { vis(map, id, false); continue; } // ตึก 3D บังรถไฟ
     if (type === 'background' || type === 'fill') vis(map, id, !sat); // พื้นสีของแผนที่ → ซ่อนเมื่อดูภาพดาวเทียม
+    if (type === 'symbol' && /shield|poi|housenum|oneway/i.test(id)) vis(map, id, mode === 'map');
     if (type === 'line') {
       const o = mode === 'map' ? lineOpacity : mode === 'hybrid' ? 0.85 : 0.3;
       try { map.setPaintProperty(id, 'line-opacity', o); } catch { /* บางเลเยอร์ใช้ expression ที่แก้ไม่ได้ */ }
@@ -78,44 +78,44 @@ export function setBasemapMode(map, mode) {
   }
 }
 
-// ---------- ความสูงภูมิประเทศแบบปรับตามพื้นที่ ----------
-// ข้อมูลความสูง (SRTM) นับความสูงของตึกและต้นไม้รวมด้วย → ที่ราบภาคกลางกลายเป็นเนินหลอก
-// จึงวัด "ความต่างสูงต่ำ" ของพื้นตามแนวรางรอบรถไฟ ±6 กม.:
-//   ที่ราบ (ต่างกัน < 40 ม.)  → กดภูมิประเทศให้แบนเกือบสนิท
-//   ภูเขา (ต่างกัน > 150 ม.) → ความสูงจริงเต็มที่
+// ---------- ภูมิประเทศ 3 มิติเฉพาะเขตภูเขา ----------
+// ภูมิประเทศ 3 มิติหนักมาก (แผนที่ต้องวาดทุกชั้นลงพื้นผิว 3 มิติใหม่) และข้อมูลความสูงในที่ราบ
+// มีเนินหลอกจากตึก/ต้นไม้ จึง "ปิด" ในที่ราบ และเปิดเฉพาะ route.def.terrainZones
+// ความสูงจะค่อยๆ เพิ่ม/ลดภายใน RAMP_M ม. จากขอบเขต
+const RAMP_M = 8000;
 export class AdaptiveTerrain {
   constructor(map, route, { onChange } = {}) {
     this.map = map;
     this.route = route;
     this.onChange = onChange || (() => {});
-    this.exaggeration = TERRAIN_EXAGGERATION;
-    this.lastChange = 0;
+    this.exaggeration = 0; // 0 = ปิด
+    this.lastChange = -1e9;
+    this.enabled = true; // ผู้ใช้/ระบบคุณภาพปิดได้
   }
 
-  update(distance) {
-    if (!this.map.getTerrain?.()) return;
-    const ex = this.exaggeration;
-    const heights = [];
-    for (let d = distance - 6000; d <= distance + 6000; d += 400) {
-      const p = this.route.pointAt(d);
-      const e = this.map.queryTerrainElevation([p.lng, p.lat]);
-      if (e != null) heights.push(e / Math.max(ex, 0.01)); // แปลงกลับเป็นความสูงจริง
+  targetAt(d) {
+    if (!this.enabled) return 0;
+    let t = 0;
+    for (const [a, b] of this.route.def.terrainZones || []) {
+      // เริ่มค่อยๆ สูงขึ้นก่อนเข้าเขต RAMP_M ม. และค่อยๆ แบนลงหลังออกจากเขต
+      t = Math.max(t, Math.min(1, Math.max(0, (d - (a - RAMP_M)) / RAMP_M), Math.max(0, (b + RAMP_M - d) / RAMP_M)));
     }
-    if (heights.length < 10) return; // ข้อมูลยังโหลดไม่พอ
-    // ตัดค่าสุดโต่ง 10% ด้านบน/ล่าง (ตึกสูง/บ่อ)
-    heights.sort((a, b) => a - b);
-    const cut = Math.floor(heights.length * 0.1);
-    const relief = heights[heights.length - 1 - cut] - heights[cut];
-    const t = Math.max(0, Math.min(1, (relief - 40) / 110));
-    const target = Math.round((0.08 + 0.92 * t) * 10) / 10 || 0.1;
+    return Math.max(0, Math.round(t * 10) / 10);
+  }
+
+  update(distance, force = false) {
+    const target = this.targetAt(distance);
+    if (target === this.exaggeration) return;
     const now = performance.now();
-    if (Math.abs(target - ex) >= 0.1 && now - this.lastChange > 2500) {
-      // ค่อยๆ ปรับทีละขั้น เพื่อไม่ให้ภูเขาโผล่/ยุบทันที
-      const step = Math.sign(target - ex) * Math.min(0.3, Math.abs(target - ex));
-      this.exaggeration = Math.round((ex + step) * 10) / 10;
-      this.map.setTerrain({ source: 'terrain-dem', exaggeration: this.exaggeration });
-      this.lastChange = now;
-      this.onChange(this.exaggeration);
+    if (!force && now - this.lastChange < 1500) return;
+    // ปรับทีละขั้นไม่เกิน 0.2 ให้ภูเขาค่อยๆ โผล่
+    const step = force ? target - this.exaggeration : Math.sign(target - this.exaggeration) * Math.min(0.2, Math.abs(target - this.exaggeration));
+    this.exaggeration = Math.round((this.exaggeration + step) * 10) / 10;
+    if (this.exaggeration < 0.15) {
+      this.exaggeration = target < 0.15 ? 0 : 0.2;
     }
+    this.map.setTerrain(this.exaggeration > 0 ? { source: 'terrain-dem', exaggeration: this.exaggeration } : null);
+    this.lastChange = now;
+    this.onChange(this.exaggeration);
   }
 }

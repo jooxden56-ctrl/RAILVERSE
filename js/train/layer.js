@@ -9,9 +9,9 @@
 // แสง: ดวงอาทิตย์ (ทิศและสีตามเวลาจริง) + เงาของรถไฟบนพื้น + แสงท้องฟ้า + เงาสะท้อนท้องฟ้าบนตัวรถ
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.6.2';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.6.2';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.6.2';
+import { TrainModelLoader } from './model-loader.js?v=0.7.0';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.7.0';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.7.0';
 
 const maplibregl = window.maplibregl;
 const PROFILE_STEP = 40; // ระยะห่างจุดอ่านความสูงตามราง (ม.)
@@ -111,7 +111,7 @@ export class TrainLayer {
     this.sunDir.set(Math.sin(b) * Math.cos(a), Math.cos(b) * Math.cos(a), Math.sin(a));
     this.sun.color.set(p.sunColor);
     this.sun.intensity = p.sunIntensity;
-    this.sun.castShadow = p.sunIntensity > 0.15;
+    this.sun.castShadow = this.shadowsAllowed !== false && p.sunIntensity > 0.15;
     this.hemi.color.set(p.ambient);
     this.hemi.intensity = p.ambientIntensity;
     this.shadowPlane.material.opacity = 0.32 * Math.min(1, p.sunIntensity / 1.5);
@@ -145,7 +145,7 @@ export class TrainLayer {
     this.sunDir = new THREE.Vector3(0.4, -0.5, 0.75);
     this.sun = new THREE.DirectionalLight(0xffffff, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.6;
     const r = this.trainLength * 0.6 + 30;
@@ -165,7 +165,7 @@ export class TrainLayer {
     this.renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
     this.renderer.autoClear = false;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -189,6 +189,21 @@ export class TrainLayer {
       }
       map.triggerRepaint();
     });
+  }
+
+  // ระดับคุณภาพ: 0 = เต็ม, 1 = เงาละเอียดน้อยลง, 2 = ไม่มีเงา
+  setQuality(level) {
+    this.quality = level;
+    if (!this.sun) return;
+    const size = level === 0 ? 1024 : 512;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+      this.sun.shadow.mapSize.set(size, size);
+    }
+    this.shadowsAllowed = level < 2;
+    this.sun.castShadow = this.shadowsAllowed && this.sun.intensity > 0.15;
+    this.shadowPlane.visible = this.shadowsAllowed;
   }
 
   onRemove() {
@@ -241,9 +256,11 @@ export class TrainLayer {
     this.sun.position.set(cx + this.sunDir.x * 800, cy + this.sunDir.y * 800, cz + this.sunDir.z * 800);
     this.shadowPlane.position.set(cx, cy, cz + 0.3);
 
-    const m = new THREE.Matrix4().fromArray(matrix);
-    const l = new THREE.Matrix4().makeTranslation(origin.x, origin.y, origin.z).scale(new THREE.Vector3(s, s, s));
-    this.camera.projectionMatrix = m.multiply(l);
+    // ใช้วัตถุเดิมซ้ำทุกเฟรม (ลดงานเก็บขยะของเบราว์เซอร์ = ลดอาการกระตุก)
+    this._m = this._m || new THREE.Matrix4();
+    this._l = this._l || new THREE.Matrix4();
+    this._l.makeScale(s, s, s).setPosition(origin.x, origin.y, origin.z);
+    this.camera.projectionMatrix.fromArray(matrix).multiply(this._l);
 
     this.renderer.resetState();
     // ให้ขนาดพื้นที่วาดตรงกับแผนที่เสมอ (เช่น หลังหมุนจอ)
