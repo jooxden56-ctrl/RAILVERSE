@@ -134,12 +134,32 @@ async function main() {
     }
   }
   log(`graph nodes ${coord.size}`);
-  const ids = [...coord.keys()];
-  const nearestNode = (c) => { let best = null, bd = Infinity; for (const id of ids) { const d = hav(c, coord.get(id)); if (d < bd) { bd = d; best = id; } } return [best, bd]; };
 
   // หาตำแหน่งสถานีจริงจาก OSM
   const stations = def.points.filter((p) => p.th);
   const norm = (s) => (s || '').toLowerCase().replace(/[^a-z\u0e00-\u0e7f]/g, '');
+  // ดัชนีเชิงพื้นที่แบบตาราง เพื่อหาโหนดใกล้จุดได้เร็ว
+  const CELL = 0.01, grid = new Map();
+  for (const [id, c] of coord) {
+    const k = Math.floor(c[0] / CELL) + ':' + Math.floor(c[1] / CELL);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(id);
+  }
+  const nodesNear = (c, r) => {
+    const out = [], n = Math.ceil(r / 1000 / 1.1 / CELL) + 1;
+    const cx = Math.floor(c[0] / CELL), cy = Math.floor(c[1] / CELL);
+    for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) {
+      for (const id of grid.get(cx + dx + ':' + (cy + dy)) || []) {
+        const d = hav(c, coord.get(id));
+        if (d <= r) out.push([id, d]);
+      }
+    }
+    return out.sort((a, b) => a[1] - b[1]);
+  };
+  // โหนดที่อยู่บนแต่ละ way (ใช้เลือกผู้สมัครคนละราง)
+  const wayOf = new Map();
+  for (const w of ways) for (const n of w.nodes) if (!wayOf.has(n)) wayOf.set(n, w.id);
+
   const resolved = stations.map((s) => {
     let best = null, bd = Infinity;
     for (const n of stationsOsm) {
@@ -151,41 +171,103 @@ async function main() {
       if (score < bd) { bd = score; best = { c, name: t.name, en: t['name:en'], hit }; }
     }
     const c = best && (best.hit || hav(best.c, s.c) < 1500) ? best.c : s.c;
-    const [node, snap] = nearestNode(c);
-    log(`${s.en}: ${best ? (best.hit ? 'OSM ' : 'near ') + (best.en || best.name) : 'no OSM station'} · snap ${Math.round(snap)} m`);
-    return { ...s, c, node, snap };
+    // ผู้สมัคร: โหนดที่ใกล้ที่สุดของแต่ละรางภายใน 600 ม. (สูงสุด 8 ราง)
+    const cands = [], usedWays = new Set();
+    for (const [id, d] of nodesNear(c, 600)) {
+      const w = wayOf.get(id);
+      if (usedWays.has(w)) continue;
+      usedWays.add(w);
+      cands.push({ id, snap: d });
+      if (cands.length >= 8) break;
+    }
+    log(`${s.en}: ${best ? (best.hit ? 'OSM ' : 'near ') + (best.en || best.name) : 'no OSM station'} · ${cands.length} candidate tracks`);
+    return { ...s, c, cands };
   });
 
-  // Dijkstra ระหว่างสถานีทีละคู่
-  function path(a, b) {
-    const dist = new Map([[a, 0]]), prev = new Map(), h = new Heap(); h.push([0, a]);
-    while (h.size) {
+  // Dijkstra จากโหนดเดียว ไปหาเป้าหมายหลายตัว (หยุดเมื่อเจอครบหรือไกลเกิน limit)
+  function dijkstra(src, targets, limit) {
+    const dist = new Map([[src, 0]]), prev = new Map(), h = new Heap(); h.push([0, src]);
+    const left = new Set(targets);
+    while (h.size && left.size) {
       const [d, u] = h.pop();
-      if (u === b) break;
       if (d > dist.get(u)) continue;
+      if (d > limit) break;
+      left.delete(u);
       for (const [v, w] of adj.get(u) || []) {
         const nd = d + w;
         if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); prev.set(v, u); h.push([nd, v]); }
       }
     }
-    if (!dist.has(b)) return null;
-    const out = []; for (let u = b; u !== undefined; u = prev.get(u)) out.push(coord.get(u));
-    return out.reverse();
+    return { dist, prev };
+  }
+  const trace = (prev, src, dst) => { const out = []; for (let u = dst; u !== undefined && u !== src; u = prev.get(u)) out.push(coord.get(u)); out.push(coord.get(src)); return out.reverse(); };
+
+  // Viterbi: เลือกรางของแต่ละสถานีให้ "ระยะรวมทั้งเส้นทาง" สั้นที่สุด (กันกรณีรางยกระดับ/รางพื้นไม่เชื่อมกัน)
+  const n = resolved.length;
+  const pair = []; // pair[i][a][b] = { len, path }
+  for (let i = 0; i < n - 1; i++) {
+    const A = resolved[i], B = resolved[i + 1];
+    const limit = Math.max(5000, hav(A.c, B.c) * 2.2);
+    pair[i] = A.cands.map((ca) => {
+      const { dist, prev } = dijkstra(ca.id, B.cands.map((c) => c.id), limit);
+      return B.cands.map((cb) => (dist.has(cb.id) && dist.get(cb.id) <= limit ? { len: dist.get(cb.id), prev, src: ca.id, dst: cb.id } : null));
+    });
+  }
+  // ต้นทุนแต่ละชั้น (ถ้าช่วงไหนเชื่อมไม่ได้เลย ใช้เส้นตรงแทนและตัดเป็นช่วงใหม่)
+  const choice = new Array(n).fill(0);
+  const segOk = new Array(n - 1).fill(false);
+  {
+    let cost = resolved[0].cands.map((c) => c.snap * 3);
+    const back = [];
+    for (let i = 0; i < n - 1; i++) {
+      const B = resolved[i + 1];
+      const next = B.cands.map(() => Infinity), from = B.cands.map(() => -1);
+      B.cands.forEach((cb, b) => {
+        resolved[i].cands.forEach((_, a) => {
+          const p = pair[i][a]?.[b];
+          if (!p) return;
+          const c = cost[a] + p.len + cb.snap * 3;
+          if (c < next[b]) { next[b] = c; from[b] = a; }
+        });
+      });
+      if (next.every((v) => !Number.isFinite(v))) {
+        // ช่วงนี้เชื่อมไม่ได้: เริ่มนับใหม่จากสถานีถัดไป
+        back.push(null);
+        cost = B.cands.map((c) => c.snap * 3);
+      } else {
+        back.push(from);
+        cost = next.map((v, b) => (Number.isFinite(v) ? v : Infinity));
+      }
+    }
+    // ย้อนกลับเลือกผู้สมัคร
+    let cur = cost.indexOf(Math.min(...cost));
+    if (cur < 0) cur = 0;
+    choice[n - 1] = cur;
+    for (let i = n - 2; i >= 0; i--) {
+      const from = back[i];
+      if (from && from[cur] >= 0) { segOk[i] = true; cur = from[cur]; }
+      else {
+        // ช่วงขาด: เลือกผู้สมัครที่ดีที่สุดของสถานีนี้ใหม่
+        cur = 0;
+      }
+      choice[i] = cur;
+    }
   }
 
   let line = []; const segments = [];
-  for (let i = 0; i < resolved.length - 1; i++) {
+  for (let i = 0; i < n - 1; i++) {
     const A = resolved[i], B = resolved[i + 1];
-    let p = A.snap < 2000 && B.snap < 2000 ? path(A.node, B.node) : null;
-    const straight = hav(A.c, B.c);
-    let src = 'osm';
-    if (!p) { p = [A.c, B.c]; src = 'estimated'; }
+    const ca = A.cands[choice[i]], cb = B.cands[choice[i + 1]];
+    const p0 = segOk[i] && ca && cb ? pair[i][choice[i]][choice[i + 1]] : null;
+    let p, src = 'osm';
+    if (p0) p = trace(p0.prev, p0.src, p0.dst);
+    else { p = [ca ? coord.get(ca.id) : A.c, cb ? coord.get(cb.id) : B.c]; src = 'estimated'; }
     let len = 0; for (let k = 1; k < p.length; k++) len += hav(p[k - 1], p[k]);
-    if (src === 'osm' && len > straight * 2.5) { p = [A.c, B.c]; src = 'estimated'; log(`  ! ${A.en}→${B.en} path too long, fallback`); }
-    log(`${A.en} → ${B.en}: ${src} ${(len / 1000).toFixed(1)} km (straight ${(straight / 1000).toFixed(1)})`);
+    log(`${A.en} → ${B.en}: ${src} ${(len / 1000).toFixed(1)} km (straight ${(hav(A.c, B.c) / 1000).toFixed(1)})`);
     segments.push(src);
     line = line.concat(i ? p.slice(1) : p);
   }
+  resolved.forEach((s, i) => { const c = s.cands[choice[i]]; if (c) s.c = coord.get(c.id); });
   const simp = simplify(line, +(params.get('tol') || 4));
   let total = 0; for (let k = 1; k < simp.length; k++) total += hav(simp[k - 1], simp[k]);
   const enc = encodePolyline(simp);
