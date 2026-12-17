@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=0.9.1" />
+  <link rel="stylesheet" href="css/style.css?v=0.10.0" />
   <script type="importmap">
     {
       "imports": {
@@ -94,6 +94,10 @@
       <button class="glass round small" id="btnSettingsClose" aria-label="ปิด"><svg class="ico"><use href="#i-close" /></svg></button>
     </div>
     <div class="group">
+      <div class="glabel">เส้นทาง</div>
+      <div class="segmented" id="segRoute"></div>
+    </div>
+    <div class="group">
       <div class="glabel">แผนที่</div>
       <div class="segmented" id="segView">
         <button data-v="hybrid">ผสม</button><button data-v="satellite">ดาวเทียม</button><button data-v="map">แผนที่</button>
@@ -138,7 +142,7 @@
     function railversePreview() {
       if (railversePreviewed) return; railversePreviewed = true;
       var $ = function (id) { return document.getElementById(id); };
-      import('./js/ui.js?v=0.9.1').then(function (m) {
+      import('./js/ui.js?v=0.10.0').then(function (m) {
         m.initUI({ mapEl: $('map'), onToggleSheet: function () { $('hud').classList.toggle('open'); m.bounce($('hud')); } });
       });
       $('timeline').innerHTML = ['กรุงเทพอภิวัฒน์', 'ดอนเมือง', 'รังสิต', 'อยุธยา', 'ชุมทางบ้านภาชี'].map(function (n, i) {
@@ -158,7 +162,7 @@
     if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
   </script>
   <script type="module">
-    import('./js/main.js?v=0.9.1').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
+    import('./js/main.js?v=0.10.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
   </script>
 </body>
 </html>

@@ -4,12 +4,14 @@
 //         และใช้เป็นเส้นทางจำลองถ้ายังไม่มีข้อมูลรางจริง)
 // track:  แนวรางจริงจาก OpenStreetMap (ถ้ามี) — ถ้าไม่มีจะแสดงเป็น "เส้นทางจำลอง"
 
-import { NORTHERN_TRACK } from './data/northern.js?v=0.9.1';
+import { NORTHERN_TRACK } from './data/northern.js?v=0.10.0';
+import { NORTHEASTERN_TRACK } from './data/northeastern.js?v=0.10.0';
 
 export const ROUTES = [
   {
     id: 'northern',
     name: 'สายเหนือ กรุงเทพอภิวัฒน์ → เชียงใหม่',
+    short: 'สายเหนือ',
     color: '#ff8a3d',
     // ความเร็วเฉลี่ยที่ใช้ในโหมดจำลอง (กม./ชม.)
     cruiseKmh: 90,
@@ -50,8 +52,9 @@ export const ROUTES = [
     short: 'สายอีสาน',
     color: '#5e9cff',
     cruiseKmh: 90,
+    track: NORTHEASTERN_TRACK,
     // ช่วงเขาใหญ่/ดงพญาเย็น (แก่งคอย–ปากช่อง–สีคิ้ว) — ปรับหลังได้ข้อมูลรางจริง
-    terrainZones: [[105000, 215000]],
+    terrainZones: [[115000, 215000]],
     points: [
       { c: [100.5400, 13.8040], th: 'กรุงเทพอภิวัฒน์', en: 'Krung Thep Aphiwat' },
       { c: [100.6068, 13.9126], th: 'ดอนเมือง', en: 'Don Mueang' },

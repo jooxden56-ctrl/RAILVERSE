@@ -149,6 +149,7 @@ export class GpsTracker {
     const t = pos.timestamp || Date.now();
     this.lastFixAt = Date.now();
     this.accuracy = accuracy;
+    this.lastCoord = [longitude, latitude]; // ใช้ตรวจว่าอยู่บนเส้นทางอื่นหรือไม่
     this.status = GPS.CONNECTED;
 
     if (accuracy > MAX_ACCURACY_M) {
@@ -158,7 +159,7 @@ export class GpsTracker {
     }
 
     const c = [longitude, latitude];
-    const limit = MATCH_BASE_M + accuracy;
+    const limit = matchLimit(accuracy);
     let p = null;
     if (this.last) {
       // ค้นหาใกล้ตำแหน่งเดิมก่อน (กันกระโดดไปรางคู่ขนานหรือช่วงอื่นของเส้นทาง)
@@ -239,6 +240,8 @@ export class GpsTracker {
     };
   }
 }
+
+export const matchLimit = (accuracy) => MATCH_BASE_M + accuracy;
 
 function fmtDist(m) {
   return m >= 1000 ? `${(m / 1000).toFixed(1)} กม.` : `${Math.round(m)} ม.`;

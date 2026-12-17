@@ -1,17 +1,17 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.9.1';
-import { Route } from './geo.js?v=0.9.1';
-import { TrainLayer } from './train/layer.js?v=0.9.1';
-import { TrainAnimationController } from './train/controllers.js?v=0.9.1';
-import { MODEL_SCALE } from './train/models.js?v=0.9.1';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.9.1';
-import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.9.1';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.9.1';
-import { initUI, bounce } from './ui.js?v=0.9.1';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.9.1';
+import { ROUTES } from './routes.js?v=0.10.0';
+import { Route } from './geo.js?v=0.10.0';
+import { TrainLayer } from './train/layer.js?v=0.10.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.10.0';
+import { MODEL_SCALE } from './train/models.js?v=0.10.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.10.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.10.0';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.10.0';
+import { initUI, bounce } from './ui.js?v=0.10.0';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.10.0';
 
-export const VERSION = '0.9.1';
+export const VERSION = '0.10.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;
@@ -24,13 +24,43 @@ const MAP_STYLES = [
 const SIM_SPEEDS = [1, 10, 60, 300];
 
 // ---------- ระบบหลัก ----------
-const route = new Route(ROUTES.find((r) => r.id === params.get('route')) || ROUTES[0]);
+// เส้นทาง: ?route=<id> หรือที่เลือกไว้ครั้งก่อน
+let savedRoute = null;
+try { savedRoute = localStorage.getItem('railverse.route'); } catch { /* โหมดส่วนตัว */ }
+const route = new Route(ROUTES.find((r) => r.id === (params.get('route') || savedRoute)) || ROUTES[0]);
 const sim = new SimulationEngine(route, {
   distance: Math.min(route.length, Math.max(0, (parseFloat(params.get('km')) || 0) * 1000)),
   dir: params.get('dir') === '-1' ? -1 : 1,
 });
 sim.multiplier = SIM_SPEEDS.includes(+params.get('x')) ? +params.get('x') : 10;
-const gps = new GpsTracker(route, { onChange: () => updateStatus() });
+const gps = new GpsTracker(route, { onChange: () => { updateStatus(); maybeSwitchRoute(); } });
+
+// เปลี่ยนเส้นทาง: บันทึกแล้วโหลดหน้าใหม่ (สร้างแผนที่/ราง/รถไฟใหม่ทั้งหมดให้สะอาด)
+function switchRoute(id, { gpsOn = false } = {}) {
+  try { localStorage.setItem('railverse.route', id); } catch { /* โหมดส่วนตัว */ }
+  const u = new URL(location.href);
+  u.searchParams.set('route', id);
+  u.searchParams.delete('km');
+  if (gpsOn) u.searchParams.set('mode', 'gps'); else u.searchParams.delete('mode');
+  location.replace(u.toString());
+}
+
+// GPS ไม่ตรงเส้นทางนี้ → ลองเทียบกับเส้นทางอื่นที่มีรางจริง ถ้าตรงก็สลับไปให้อัตโนมัติ
+const otherRoutes = new Map();
+let lastRouteCheck = 0;
+function maybeSwitchRoute() {
+  if (gps.match !== MATCH.UNMATCHED || !gps.lastCoord || Date.now() - lastRouteCheck < 8000) return;
+  lastRouteCheck = Date.now();
+  for (const def of ROUTES) {
+    if (def.id === route.def.id || !def.track) continue;
+    if (!otherRoutes.has(def.id)) otherRoutes.set(def.id, new Route(def));
+    if (otherRoutes.get(def.id).project(gps.lastCoord).off <= matchLimit(gps.accuracy ?? 30)) {
+      showWarn(`คุณอยู่บน${def.short || def.name} — กำลังสลับเส้นทาง…`);
+      setTimeout(() => switchRoute(def.id, { gpsOn: true }), 1200);
+      return;
+    }
+  }
+}
 const anim = new TrainAnimationController();
 const state = { mode: 'sim', distance: sim.distance, dir: sim.dir, speed: 0, prevTarget: null };
 
@@ -382,6 +412,7 @@ function updateStatus() {
   setTool('btnCam', null, CAMERA_MODES[camera.mode].label);
   $('btnCam').classList.toggle('on', camera.mode === 'free');
   selectSegment('segView', basemap);
+  selectSegment('segRoute', route.def.id);
   selectSegment('segCam', camera.mode);
   selectSegment('segQuality', quality.locked ? String(quality.level) : 'auto');
 }
@@ -458,6 +489,14 @@ onSegment('segView', (v) => {
   try { localStorage.setItem('railverse.view2', basemap); } catch { /* โหมดส่วนตัว */ }
 });
 onSegment('segCam', (v) => camera.setMode(v));
+// ปุ่มเลือกเส้นทาง (สร้างจากรายการเส้นทาง)
+{
+  const seg = document.getElementById('segRoute');
+  if (seg) {
+    seg.innerHTML = ROUTES.map((r) => `<button data-v="${r.id}">${r.short || r.name}</button>`).join('');
+    onSegment('segRoute', (v) => { if (v !== route.def.id) switchRoute(v, { gpsOn: state.mode === 'gps' }); });
+  }
+}
 onSegment('segQuality', (v) => {
   quality.locked = v !== 'auto';
   if (quality.locked) quality.level = +v;
