@@ -5,7 +5,7 @@
 //   - ไม่มี def.track → ใช้จุดใน def.points ลากเส้นแล้วทำโค้งมน → kind = 'demo' (เส้นทางจำลอง)
 // แต่ละช่วงระหว่างสถานีมีป้าย src: 'osm' | 'estimated' | 'demo' เพื่อแยกรางจริงกับเส้นประมาณ
 
-import { decodePolyline } from './polyline.js?v=0.3.1';
+import { decodePolyline } from './polyline.js?v=0.4.0';
 
 const R = 6371008.8; // รัศมีโลก (เมตร)
 const toRad = (d) => (d * Math.PI) / 180;

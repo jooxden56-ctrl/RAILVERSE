@@ -5,9 +5,9 @@
 //   x = ตะวันออก, y = เหนือ, z = ขึ้น (เมตร) — แปลงเป็น Mercator ด้วย scale(s, -s, s)
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.3.1';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.3.1';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.3.1';
+import { TrainModelLoader } from './model-loader.js?v=0.4.0';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.4.0';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.4.0';
 
 const maplibregl = window.maplibregl;
 
