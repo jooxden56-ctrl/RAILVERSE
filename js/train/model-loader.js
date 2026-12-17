@@ -129,26 +129,26 @@ function locoSideTextures(len, h, cab) {
   g.fillStyle = body; g.fillRect(0, 0, W, H);
   g.fillStyle = '#f2b705'; g.fillRect(0, z(0.55), W, 0.3 * PX);
   g.fillStyle = '#ffffff'; g.fillRect(0, z(0.7), W, 0.08 * PX);
-  g.fillStyle = '#ffffff'; g.fillRect(0, z(1.95), W, 0.06 * PX);
+  g.fillStyle = '#ffffff'; g.fillRect(0, z(1.42), W, 0.05 * PX);
 
   // ตะแกรงระบายอากาศช่วงกลาง
   for (const [a, b] of [[cab + 1.0, len / 2 - 0.6], [len / 2 + 0.6, len - cab - 1.0]]) {
-    g.fillStyle = '#0d2350'; g.fillRect(a * PX, z(1.85), (b - a) * PX, 0.95 * PX);
+    g.fillStyle = '#0d2350'; g.fillRect(a * PX, z(1.32), (b - a) * PX, 0.5 * PX);
     g.strokeStyle = 'rgba(160,180,210,0.55)'; g.lineWidth = 2;
-    for (let y = z(1.8); y < z(0.95); y += 7) { g.beginPath(); g.moveTo(a * PX + 4, y); g.lineTo(b * PX - 4, y); g.stroke(); }
+    for (let y = z(1.28); y < z(0.86); y += 7) { g.beginPath(); g.moveTo(a * PX + 4, y); g.lineTo(b * PX - 4, y); g.stroke(); }
   }
   // ห้องคนขับทั้งสองปลาย: ประตู + หน้าต่าง + ราวจับ
   for (const end of [0, 1]) {
     const x0 = end ? (len - cab) * PX : 0;
     const dx = end ? cab * PX - 0.9 * PX : 0.25 * PX;
     g.strokeStyle = '#0b1c3e'; g.lineWidth = 3;
-    g.strokeRect(x0 + dx, z(1.95), 0.65 * PX, 1.85 * PX); // ประตู
+    g.strokeRect(x0 + dx, z(1.4), 0.65 * PX, 1.32 * PX); // ประตู
     const wx = end ? x0 + 0.15 * PX : x0 + 1.05 * PX;
-    glass(g, wx, z(1.9), 0.75 * PX, 0.6 * PX, 8);
-    ge.fillStyle = '#4a3a20'; roundRect(ge, wx, z(1.9), 0.75 * PX, 0.6 * PX, 8); ge.fill();
+    glass(g, wx, z(1.38), 0.75 * PX, 0.5 * PX, 8);
+    ge.fillStyle = '#4a3a20'; roundRect(ge, wx, z(1.38), 0.75 * PX, 0.5 * PX, 8); ge.fill();
     g.strokeStyle = '#d0d4d8'; g.lineWidth = 4;
     const hx = end ? x0 + dx - 0.1 * PX : x0 + dx + 0.75 * PX;
-    g.beginPath(); g.moveTo(hx, z(1.6)); g.lineTo(hx, z(0.4)); g.stroke();
+    g.beginPath(); g.moveTo(hx, z(1.25)); g.lineTo(hx, z(0.3)); g.stroke();
   }
   return { map: makeTexture(c), emissiveMap: makeTexture(e) };
 }
