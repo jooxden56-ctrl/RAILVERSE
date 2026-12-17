@@ -55,7 +55,6 @@ export function initInstall({ onChange } = {}) {
   registerServiceWorker();
   if (isStandalone()) {
     document.documentElement.classList.add('standalone');
-    fixStandaloneViewport();
     return;
   }
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -77,24 +76,3 @@ export function initInstall({ onChange } = {}) {
   }, 12000);
 }
 
-// iOS (แอปจากหน้าจอโฮม + status bar แบบโปร่ง): หน้าจอที่ใช้ได้สั้นกว่าจอจริงเท่าความสูง status bar
-// ทำให้มีแถบว่างด้านล่าง → วัดส่วนที่หายไปแล้วยืดแผนที่ลงไปให้เต็ม และเลื่อนปุ่มลงตาม
-function fixStandaloneViewport() {
-  const root = document.documentElement;
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top,0px)';
-  document.body.appendChild(probe);
-  const apply = () => {
-    // ช่องที่หายไปเท่ากับความสูง status bar พอดี → ไม่เกินค่านี้ (กันปุ่มเลื่อนหลุดจอตอนวัดช่วงเปิดแอป)
-    const safeTop = probe.getBoundingClientRect().height;
-    const sw = screen.width, sh = screen.height;
-    const full = innerWidth > innerHeight ? Math.max(sw, sh) : Math.min(sw, sh) === sw ? sh : sw;
-    const gap = Math.round(full - innerHeight);
-    root.style.setProperty('--vfix', `${gap > 0 ? Math.min(gap, safeTop) : 0}px`);
-  };
-  apply();
-  addEventListener('resize', apply);
-  setTimeout(apply, 500); setTimeout(apply, 2000);
-  visualViewport?.addEventListener('resize', apply);
-  addEventListener('orientationchange', () => setTimeout(apply, 300));
-}
