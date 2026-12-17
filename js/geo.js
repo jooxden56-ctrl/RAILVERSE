@@ -1,4 +1,11 @@
 // เครื่องมือคำนวณทางภูมิศาสตร์: ระยะทาง, ทิศ, หาจุดบนเส้นทาง, จับตำแหน่ง GPS ให้แนบราง
+//
+// Route รองรับข้อมูล 2 แบบ:
+//   - def.track (แนวรางจริงจาก OpenStreetMap, เข้ารหัสเป็น polyline) → kind = 'osm'
+//   - ไม่มี def.track → ใช้จุดใน def.points ลากเส้นแล้วทำโค้งมน → kind = 'demo' (เส้นทางจำลอง)
+// แต่ละช่วงระหว่างสถานีมีป้าย src: 'osm' | 'estimated' | 'demo' เพื่อแยกรางจริงกับเส้นประมาณ
+
+import { decodePolyline } from './polyline.js?v=0.3.0';
 
 const R = 6371008.8; // รัศมีโลก (เมตร)
 const toRad = (d) => (d * Math.PI) / 180;
@@ -54,29 +61,64 @@ function densify(coords, stepM = 250) {
 export class Route {
   constructor(def) {
     this.def = def;
-    const raw = def.points.map((p) => p.c);
-    this.coords = densify(chaikin(raw));
+    const stationDefs = def.points.filter((p) => p.th);
+    if (def.track) {
+      this.kind = 'osm';
+      this.coords = decodePolyline(def.track.line);
+      stationDefs.forEach((s, i) => { if (def.track.stations[i]) s = Object.assign(s, { c: def.track.stations[i] }); });
+    } else {
+      this.kind = 'demo';
+      this.coords = densify(chaikin(def.points.map((p) => p.c)));
+    }
+    // ตัดจุดซ้ำ/ชิดกันเกินไป (ทำให้ทิศคำนวณผิด)
+    this.coords = this.coords.filter((c, i, arr) => i === 0 || haversine(arr[i - 1], c) > 0.5);
     this.cum = [0];
     for (let i = 1; i < this.coords.length; i++) {
       this.cum.push(this.cum[i - 1] + haversine(this.coords[i - 1], this.coords[i]));
     }
     this.length = this.cum[this.cum.length - 1];
     // ตำแหน่งสถานีบนเส้นทาง (หาจุดที่ใกล้ที่สุดบนเส้นที่ทำให้โค้งแล้ว)
-    this.stations = def.points
-      .filter((p) => p.th)
-      .map((p) => ({ th: p.th, en: p.en, c: p.c, d: this.project(p.c).d }));
+    this.stations = stationDefs.map((p) => ({ th: p.th, en: p.en, c: p.c, d: this.project(p.c).d }));
     this.stations[0].d = 0;
     this.stations[this.stations.length - 1].d = this.length;
+    // ป้ายแหล่งข้อมูลของแต่ละช่วงระหว่างสถานี
+    this.segments = this.stations.slice(0, -1).map((s, i) => ({
+      from: s,
+      to: this.stations[i + 1],
+      src: this.kind === 'osm' ? def.track.segments?.[i] || 'osm' : 'demo',
+    }));
   }
 
-  // หาจุด + ทิศ ที่ระยะ d (เมตร) จากต้นทาง
-  pointAt(d) {
-    d = Math.max(0, Math.min(this.length, d));
+  // ป้ายแหล่งข้อมูลของรางที่ระยะ d
+  sourceAt(d) {
+    const seg = this.segments.find((g) => d <= g.to.d) || this.segments[this.segments.length - 1];
+    return seg.src;
+  }
+
+  // ดัชนีจุดที่ระยะ d (ค้นหาแบบ binary search)
+  indexAt(d) {
     let lo = 0, hi = this.cum.length - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
       if (this.cum[mid] <= d) lo = mid; else hi = mid;
     }
+    return lo;
+  }
+
+  // พิกัดของรางระหว่างระยะ d0 ถึง d1
+  coordsBetween(d0, d1) {
+    const a = this.pointAt(d0), b = this.pointAt(d1);
+    const out = [[a.lng, a.lat]];
+    for (let i = this.indexAt(d0) + 1; i < this.cum.length && this.cum[i] < d1; i++) out.push(this.coords[i]);
+    out.push([b.lng, b.lat]);
+    return out;
+  }
+
+  // หาจุด + ทิศ ที่ระยะ d (เมตร) จากต้นทาง
+  pointAt(d) {
+    d = Math.max(0, Math.min(this.length, d));
+    let lo = this.indexAt(d), hi = Math.min(lo + 1, this.cum.length - 1);
+    if (hi === lo) lo = Math.max(0, hi - 1);
     const a = this.coords[lo], b = this.coords[hi];
     const seg = this.cum[hi] - this.cum[lo] || 1;
     const t = (d - this.cum[lo]) / seg;
@@ -88,11 +130,17 @@ export class Route {
   }
 
   // จับพิกัดใด ๆ ให้แนบกับเส้นทาง: คืนค่าระยะตามเส้นทาง (d) และระยะห่างจากราง (off)
-  project(c) {
+  // near = { d, window } → ค้นหาเฉพาะช่วงรอบตำแหน่งเดิม (ป้องกันการกระโดดไปรางคู่ขนาน/ส่วนอื่นของเส้นทาง)
+  project(c, near = null) {
     const cosLat = Math.cos(toRad(c[1]));
     const mPerDeg = (Math.PI / 180) * R;
     let best = { d: 0, off: Infinity };
-    for (let i = 0; i < this.coords.length - 1; i++) {
+    let i0 = 0, i1 = this.coords.length - 1;
+    if (near) {
+      i0 = Math.max(0, this.indexAt(near.d - near.window));
+      i1 = Math.min(this.coords.length - 1, this.indexAt(near.d + near.window) + 1);
+    }
+    for (let i = i0; i < i1; i++) {
       const a = this.coords[i], b = this.coords[i + 1];
       const ax = (a[0] - c[0]) * cosLat * mPerDeg, ay = (a[1] - c[1]) * mPerDeg;
       const bx = (b[0] - c[0]) * cosLat * mPerDeg, by = (b[1] - c[1]) * mPerDeg;
@@ -114,7 +162,14 @@ export class Route {
   }
 
   toGeoJSON() {
-    return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: this.coords } };
+    return {
+      type: 'FeatureCollection',
+      features: this.segments.map((g) => ({
+        type: 'Feature',
+        properties: { src: g.src },
+        geometry: { type: 'LineString', coordinates: this.coordsBetween(g.from.d, g.to.d) },
+      })),
+    };
   }
 
   stationsGeoJSON() {

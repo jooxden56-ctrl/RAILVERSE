@@ -10,11 +10,12 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/style.css?v=0.2.1" />
+  <link rel="stylesheet" href="css/style.css?v=0.3.0" />
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
       }
     }
   </script>
@@ -26,8 +27,10 @@
   <!-- แถบบน: ชื่อเส้นทาง + สถานะ -->
   <header class="topbar">
     <div class="brand">RAIL<span>VERSE</span></div>
-    <div class="route-name" id="routeName">—</div>
-    <div class="status" id="status"><i class="dot"></i><span>โหมดจำลอง</span></div>
+    <div class="chips">
+      <div class="chip sim" id="chipMode"><i></i><span>SIMULATION ACTIVE</span></div>
+      <div class="chip ok hidden" id="chipMatch"><i></i><span>ROUTE MATCHED</span></div>
+    </div>
   </header>
 
   <!-- กล่องข้อมูลการเดินทาง -->
@@ -40,14 +43,14 @@
         <div class="value"><span id="speed">0</span><small> กม./ชม.</small></div>
       </div>
       <div class="stat">
-        <div class="label">สถานีถัดไป</div>
+        <div class="label" id="nextLabel">สถานีถัดไป</div>
         <div class="value" id="nextStation">—</div>
         <div class="sub" id="nextInfo">—</div>
       </div>
     </div>
     <div class="progress">
       <div class="bar"><div class="fill" id="progressFill"></div></div>
-      <div class="ends"><span id="fromName">—</span><span id="progressText">0%</span><span id="toName">—</span></div>
+      <div class="ends"><span id="fromName">—</span><span><b id="progressText">0%</b> · <i class="src" id="trackSrc">—</i></span><span id="toName">—</span></div>
     </div>
     <div class="warn hidden" id="warn"></div>
   </section>
@@ -56,7 +59,7 @@
   <nav class="controls">
     <button id="btnMode" class="pill">📍 GPS</button>
     <button id="btnCam" class="pill">🎥 ตามหลัง</button>
-    <button id="btnFree" class="pill">🗺 อิสระ</button>
+    <button id="btnPause" class="pill">⏸ หยุด</button>
     <button id="btnSpeed" class="pill">⏩ x10</button>
     <button id="btnDir" class="pill">🔁 ทิศ</button>
   </nav>
@@ -80,7 +83,7 @@
     if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
   </script>
   <script type="module">
-    import('./js/main.js?v=0.2.1').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
+    import('./js/main.js?v=0.3.0').catch(function (e) { railverseFail((e && (e.stack || e.message)) || e); });
   </script>
 </body>
 </html>
