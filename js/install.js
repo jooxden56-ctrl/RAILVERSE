@@ -55,6 +55,8 @@ export function initInstall({ onChange } = {}) {
   registerServiceWorker();
   if (isStandalone()) {
     document.documentElement.classList.add('standalone');
+    // หน้าแอปต้องไม่เลื่อนขึ้นลง (iOS บางทีเลื่อนทั้งหน้าได้แม้ซ่อน overflow → ภาพกระตุก)
+    addEventListener('scroll', () => { if (scrollY) scrollTo(0, 0); }, { passive: true });
     return;
   }
   window.addEventListener('beforeinstallprompt', (e) => {

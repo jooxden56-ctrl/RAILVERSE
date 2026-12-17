@@ -1,18 +1,18 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.13.3';
-import { Route } from './geo.js?v=0.13.3';
-import { TrainLayer } from './train/layer.js?v=0.13.3';
-import { TrainAnimationController } from './train/controllers.js?v=0.13.3';
-import { MODEL_SCALE } from './train/models.js?v=0.13.3';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.13.3';
-import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.13.3';
-import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.13.3';
-import { initInstall, install, installState } from './install.js?v=0.13.3';
-import { initUI, bounce } from './ui.js?v=0.13.3';
-import { setupBasemap, setBasemapMode, AdaptiveTerrain, TilePrefetcher, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.13.3';
+import { ROUTES } from './routes.js?v=0.13.4';
+import { Route } from './geo.js?v=0.13.4';
+import { TrainLayer } from './train/layer.js?v=0.13.4';
+import { TrainAnimationController } from './train/controllers.js?v=0.13.4';
+import { MODEL_SCALE } from './train/models.js?v=0.13.4';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.13.4';
+import { SimulationEngine, GpsTracker, GPS, MATCH, matchLimit } from './engine.js?v=0.13.4';
+import { sunPosition, skyPalette, makeClock, SKY_THEMES } from './sky.js?v=0.13.4';
+import { initInstall, install, installState } from './install.js?v=0.13.4';
+import { initUI, bounce } from './ui.js?v=0.13.4';
+import { setupBasemap, setBasemapMode, AdaptiveTerrain, TilePrefetcher, BASEMAP_MODES, BASEMAP_ORDER } from './basemap.js?v=0.13.4';
 
-export const VERSION = '0.13.3';
+export const VERSION = '0.13.4';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: { setProperty() {} }, querySelector: () => null, setAttribute() {} };
 const $ = (id) => document.getElementById(id) || noop;

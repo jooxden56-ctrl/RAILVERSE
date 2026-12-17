@@ -473,6 +473,3 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.35); backg
 /* เปิดจากไอคอนบนหน้าจอโฮม: ไม่มีแถบ Safari ด้านล่าง เลยขยับลงได้อีกนิด */
 html.standalone .toolbar { bottom: calc(var(--safe-bottom) + 4px); }
 html.standalone .sheet { bottom: calc(var(--safe-bottom) + 78px); }
-/* iOS แอปจากหน้าจอโฮม: บางครั้งพื้นที่จอสั้นกว่าจอจริงเท่าความสูง status bar → ยืดแผนที่ลงไปเผื่อไว้คงที่
-   (ไม่วัดด้วย JS เพราะการยืดทำให้ iOS คำนวณขนาดใหม่ แล้ววนสลับไปมาจนจอกระพริบ) */
-html.standalone #map, html.standalone .scrim, html.standalone .loading { bottom: calc(-1 * env(safe-area-inset-top, 0px)); }
