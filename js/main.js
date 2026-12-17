@@ -1,9 +1,10 @@
-import { ROUTES } from './routes.js';
-import { Route } from './geo.js';
-import { TrainLayer, MODEL_SCALE } from './train.js';
+import { ROUTES } from './routes.js?v=0.2.1';
+import { Route } from './geo.js?v=0.2.1';
+import { TrainLayer, MODEL_SCALE } from './train.js?v=0.2.1';
 
 const maplibregl = window.maplibregl;
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id) || { classList: { add() {}, remove() {}, toggle() {} }, style: {}, querySelector: () => ({}) };
+export const VERSION = '0.2.1';
 const params = new URLSearchParams(location.search);
 
 // ---------- ตั้งค่า ----------
@@ -443,6 +444,16 @@ if (params.get('mode') === 'gps') startGps();
 let last = performance.now();
 let hudTimer = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
+  try {
+    tick(now);
+  } catch (err) {
+    // อย่าให้ลูปหยุด แต่แสดงข้อผิดพลาดให้เห็นบนจอ
+    showWarn(`ข้อผิดพลาด: ${err.message}`);
+    console.error(err);
+  }
+}
+function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
 
@@ -467,7 +478,6 @@ function frame(now) {
     hudTimer = 0;
     updateHud();
   }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
