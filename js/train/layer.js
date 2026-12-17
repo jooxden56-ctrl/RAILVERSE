@@ -9,9 +9,9 @@
 // แสง: ดวงอาทิตย์ (ทิศและสีตามเวลาจริง) + เงาของรถไฟบนพื้น + แสงท้องฟ้า + เงาสะท้อนท้องฟ้าบนตัวรถ
 
 import * as THREE from 'three';
-import { TrainModelLoader } from './model-loader.js?v=0.5.1';
-import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.5.1';
-import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.5.1';
+import { TrainModelLoader } from './model-loader.js?v=0.6.0';
+import { TrainPositionController, TrainRotationController } from './controllers.js?v=0.6.0';
+import { TRAIN_MODELS, DEFAULT_MODEL, MODEL_SCALE } from './models.js?v=0.6.0';
 
 const maplibregl = window.maplibregl;
 
@@ -58,6 +58,14 @@ export class TrainLayer {
     this.rotation = new TrainRotationController();
     this.cars = [];
     this.ready = false;
+    this.elev = []; // ความสูงพื้นของแต่ละตู้ (ทำให้นุ่มแล้ว)
+    this.pitch = [];
+  }
+
+  // ความสูงพื้นจริงจากภูมิประเทศ 3 มิติ (เมตร รวมการขยายความสูงแล้ว) — ไม่มีภูมิประเทศ = 0
+  elevationAt(p) {
+    if (!this.map.getTerrain?.()) return 0;
+    return this.map.queryTerrainElevation([p.lng, p.lat]);
   }
 
   setState(distance, dir, speed) {
@@ -180,21 +188,30 @@ export class TrainLayer {
 
     const placed = this.position.compute(this.distance, this.dir);
     const rot = this.rotation.compute(placed, this.speed, dt);
-    let cx = 0, cy = 0;
+    let cx = 0, cy = 0, cz = 0;
+    const k = 1 - Math.exp(-dt * 4); // ความนุ่มของการขึ้นลงตามพื้น (กันกระตุกเมื่อข้อมูลความสูงโหลดเพิ่ม)
     placed.forEach((p, i) => {
       const car = this.cars[i];
       const mc = maplibregl.MercatorCoordinate.fromLngLat([p.mid.lng, p.mid.lat], 0);
       const x = (mc.x - origin.x) / s, y = -(mc.y - origin.y) / s;
-      car.position.set(x, y, 0);
+      // ความสูงพื้น + ความลาด (จากโบกี้หน้า/หลัง) → รถไฟวางบนพื้นจริง ไม่ลอย ไม่จม
+      const ez = this.elevationAt(p.mid);
+      if (ez != null) this.elev[i] = this.elev[i] == null ? ez : this.elev[i] + (ez - this.elev[i]) * k;
+      const ef = this.elevationAt(p.front), er = this.elevationAt(p.rear);
+      const pitch = ef != null && er != null ? Math.atan2(ef - er, p.bogieSpan) : 0;
+      this.pitch[i] = (this.pitch[i] ?? 0) + (Math.max(-0.08, Math.min(0.08, pitch)) - (this.pitch[i] ?? 0)) * k;
+      const z = this.elev[i] ?? 0;
+      car.position.set(x, y, z);
       car.rotation.z = (-rot[i].heading * Math.PI) / 180;
       car.rotation.y = (rot[i].bank * Math.PI) / 180;
-      cx += x; cy += y;
+      car.rotation.x = this.pitch[i];
+      cx += x; cy += y; cz += z;
     });
     // แสงอาทิตย์และพื้นรับเงาตามกลางขบวน
-    cx /= placed.length; cy /= placed.length;
-    this.sun.target.position.set(cx, cy, 0);
-    this.sun.position.set(cx + this.sunDir.x * 800, cy + this.sunDir.y * 800, this.sunDir.z * 800);
-    this.shadowPlane.position.set(cx, cy, 0.05);
+    cx /= placed.length; cy /= placed.length; cz /= placed.length;
+    this.sun.target.position.set(cx, cy, cz);
+    this.sun.position.set(cx + this.sunDir.x * 800, cy + this.sunDir.y * 800, cz + this.sunDir.z * 800);
+    this.shadowPlane.position.set(cx, cy, cz + 0.3);
 
     const m = new THREE.Matrix4().fromArray(matrix);
     const l = new THREE.Matrix4().makeTranslation(origin.x, origin.y, origin.z).scale(new THREE.Vector3(s, s, s));

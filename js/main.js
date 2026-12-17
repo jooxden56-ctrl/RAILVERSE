@@ -1,15 +1,16 @@
 // RAILVERSE — ตัวควบคุมหลัก: เชื่อมแผนที่, รถไฟ 3D, การจำลอง, GPS, กล้อง และหน้าจอข้อมูล
 
-import { ROUTES } from './routes.js?v=0.5.1';
-import { Route } from './geo.js?v=0.5.1';
-import { TrainLayer } from './train/layer.js?v=0.5.1';
-import { TrainAnimationController } from './train/controllers.js?v=0.5.1';
-import { MODEL_SCALE } from './train/models.js?v=0.5.1';
-import { CameraController, CAMERA_MODES } from './camera.js?v=0.5.1';
-import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.5.1';
-import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.5.1';
+import { ROUTES } from './routes.js?v=0.6.0';
+import { Route } from './geo.js?v=0.6.0';
+import { TrainLayer } from './train/layer.js?v=0.6.0';
+import { TrainAnimationController } from './train/controllers.js?v=0.6.0';
+import { MODEL_SCALE } from './train/models.js?v=0.6.0';
+import { CameraController, CAMERA_MODES } from './camera.js?v=0.6.0';
+import { SimulationEngine, GpsTracker, GPS, MATCH } from './engine.js?v=0.6.0';
+import { sunPosition, skyPalette, makeClock } from './sky.js?v=0.6.0';
+import { setupBasemap, setBasemapMode } from './basemap.js?v=0.6.0';
 
-export const VERSION = '0.5.1';
+export const VERSION = '0.6.0';
 const maplibregl = window.maplibregl;
 const noop = { classList: { add() {}, remove() {}, toggle() {} }, style: {}, querySelector: () => ({}) };
 const $ = (id) => document.getElementById(id) || noop;
@@ -62,10 +63,9 @@ map.on('style.load', () => {
   map.addSource('route', { type: 'geojson', data: route.toGeoJSON() });
   map.addSource('stations', { type: 'geojson', data: route.stationsGeoJSON() });
 
-  // ตึก 3D อาจบังรถไฟ (โดยเฉพาะช่วงที่เป็นเส้นประมาณ) จึงซ่อนไว้
-  for (const layer of map.getStyle().layers) {
-    if (layer.type === 'fill-extrusion') map.setLayoutProperty(layer.id, 'visibility', 'none');
-  }
+  // ภาพดาวเทียม + ภูมิประเทศ 3 มิติ (และซ่อนตึก 3D ที่อาจบังรถไฟ)
+  setupBasemap(map);
+  setBasemapMode(map, basemap);
 
   // ความกว้างเส้นเป็น "เมตรจริง" เมื่อซูมใกล้ (คูณขนาดโมเดลที่ขยายไว้)
   const meters = (m) => ['interpolate', ['exponential', 2], ['zoom'], 8, 1.5, 14, Math.max(1.5, m * 0.108), 20, m * 6.9];
@@ -132,6 +132,17 @@ map.on('style.load', () => {
   setTimeout(() => $('loading').classList.add('done'), 300);
 });
 
+// ---------- แบบแผนที่: ดาวเทียม (ค่าเริ่มต้น) / แผนที่ ----------
+let basemap = params.get('view') === 'map' ? 'map' : 'satellite';
+try { basemap = params.get('view') || localStorage.getItem('railverse.view') || basemap; } catch { /* โหมดส่วนตัว */ }
+if (basemap !== 'map') basemap = 'satellite';
+function toggleBasemap() {
+  basemap = basemap === 'satellite' ? 'map' : 'satellite';
+  setBasemapMode(map, basemap);
+  try { localStorage.setItem('railverse.view', basemap); } catch { /* โหมดส่วนตัว */ }
+  updateStatus();
+}
+
 // ---------- ท้องฟ้าและดวงอาทิตย์ (ตามเวลาจริงและพิกัดของรถไฟ) ----------
 const clock = makeClock(params.get('time'));
 let sun = null;
@@ -146,8 +157,8 @@ function updateSky() {
       'horizon-color': pal.horizon,
       'fog-color': pal.horizon,
       'sky-horizon-blend': 0.7,
-      'horizon-fog-blend': 0.8,
-      'fog-ground-blend': 0.5,
+      'horizon-fog-blend': 0.6,
+      'fog-ground-blend': 0.8, // หมอกเฉพาะที่ไกลๆ
       'atmosphere-blend': 0.8,
     });
   }
@@ -324,6 +335,8 @@ function updateStatus() {
   for (const id of ['btnPause', 'btnSpeed', 'btnDir']) $(id).classList.toggle('hidden', live);
   $('btnPause').textContent = sim.paused ? '▶️ เล่น' : '⏸ หยุด';
   $('btnSpeed').textContent = `⏩ x${sim.multiplier}`;
+  $('btnView').textContent = basemap === 'satellite' ? '🗺' : '🛰';
+  $('btnView').title = basemap === 'satellite' ? 'เปลี่ยนเป็นแผนที่' : 'เปลี่ยนเป็นภาพดาวเทียม';
   const cm = CAMERA_MODES[camera.mode];
   $('btnCam').textContent = `${cm.icon} ${cm.label}`;
   $('btnCam').classList.toggle('on', camera.mode === 'free');
@@ -368,6 +381,7 @@ $('btnSpeed').onclick = () => {
   updateStatus();
 };
 $('btnDir').onclick = () => sim.reverse();
+$('btnView').onclick = toggleBasemap;
 setTimeout(() => $('hint').classList.add('fade'), 6000);
 
 updateStatus();
