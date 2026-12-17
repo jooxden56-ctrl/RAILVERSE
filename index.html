@@ -64,6 +64,19 @@
     <div>กำลังโหลดแผนที่และโมเดลรถไฟ…</div>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script>
+    // แสดงข้อผิดพลาดบนหน้าจอ (ช่วยดีบักบนมือถือที่ไม่มีคอนโซล)
+    function railverseFail(msg) {
+      var el = document.getElementById('loading');
+      if (!el) return;
+      el.classList.remove('done');
+      el.innerHTML = '<div style="padding:24px;text-align:center;line-height:1.6">โหลดไม่สำเร็จ 😢<br><small style="opacity:.7;word-break:break-all">' +
+        String(msg).replace(/</g, '&lt;') + '</small></div>';
+    }
+    window.addEventListener('error', function (e) { railverseFail(e.message || (e.target && e.target.src) || 'error'); }, true);
+    window.addEventListener('unhandledrejection', function (e) { railverseFail(e.reason && e.reason.message || e.reason); });
+    if (!window.maplibregl) railverseFail('โหลดไลบรารีแผนที่ไม่ได้ (maplibre-gl)');
+  </script>
+  <script type="module" src="js/main.js" onerror="railverseFail('โหลดสคริปต์หลักไม่ได้')"></script>
 </body>
 </html>
