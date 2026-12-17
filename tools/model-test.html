@@ -24,7 +24,7 @@ import { sunPosition, skyPalette } from '../js/sky.js';
 const out = [];
 const ok = (cond, msg) => out.push((cond ? 'PASS ' : 'FAIL ') + msg);
 try {
-  const { loco, coach, kind } = await new TrainModelLoader().load(TRAIN_MODELS.placeholder);
+  const { loco, coach, kind } = await new TrainModelLoader().load(TRAIN_MODELS[new URLSearchParams(location.search).get('model')] || TRAIN_MODELS.placeholder);
   ok(kind === 'procedural', 'kind ' + kind);
   for (const [name, obj, len] of [['loco', loco, 16], ['coach', coach, 20]]) {
     obj.updateMatrixWorld(true);
